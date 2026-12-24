@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@/types/exam";
 
-const CUTOFF_LABEL = "June 30, 2025 SC Bar Cut-Off";
+const CUTOFF_LABEL = "June 30, 2026 SC Bar Cut-Off";
 
 export const criminalExtraQuestions: ExamQuestion[] = [
   {
@@ -12,7 +12,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "1L_FOUNDATION",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Art. 3 & U.S. v. Ah Chong (15 Phil. 488)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Art. 3 & U.S. v. Ah Chong (15 Phil. 488)",
     timeLimitSeconds: 720,
     factPattern:
       "Roberto worked as a caretaker at an isolated warehouse in Bulacan that had been broken into twice that month. One stormy midnight, he bolted the wooden door and placed a steel crowbar beside his cot because the perimeter lights were out. Awakened by violent pounding and scraping at the door, Roberto shouted twice in Tagalog, 'Who is there? Do not enter or I will strike!' Hearing only muffled groans and seeing the door forced open by a dark figure lunging toward his cot, Roberto swung the crowbar once at the intruder's head, fatally injuring him. When the backup generator restored the lights seconds later, Roberto was horrified to discover that the figure was his mute cousin, Ernesto, who had sought shelter from the storm and did not hear the warning over the thunder.",
@@ -48,7 +50,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "1L_FOUNDATION",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 4(2) & 59; Intod v. Court of Appeals",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 4(2) & 59; Intod v. Court of Appeals",
     timeLimitSeconds: 720,
     factPattern:
       "Bitter over a failed land deal in Cavite, Mateo resolved to kill his estranged business partner, Victor. Late one evening, Mateo scaled the wall of Victor's residence, crept into the dimly lit bedroom, and saw Victor lying motionless under a blanket. Standing three feet away, Mateo fired three shots from a .38-caliber revolver directly into Victor's chest and fled. An autopsy performed the next morning conclusively established that Victor had died of a massive heart attack at least two hours before Mateo entered the house, and that the gunshot wounds were inflicted post-mortem. The public prosecutor filed an Information against Mateo for murder, while Mateo's counsel moved to quash on the ground that one cannot murder a corpse.",
@@ -84,7 +88,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Art. 6; Palaganas v. People & Serrano v. People",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Art. 6; Palaganas v. People & Serrano v. People",
     timeLimitSeconds: 720,
     factPattern:
       "Following a heated altercation over a tricycle boundary in Caloocan City, Marco pulled out a kitchen knife and shouted, 'I will kill you today!' before lunging at Noel. Marco thrust the knife toward Noel's chest, but Noel twisted his torso and raised his left forearm to parry the blow, resulting in a four-inch laceration on his left forearm. Before Marco could deliver a second thrust, two barangay tanods tackled him from behind and disarmed him. The medico-legal officer testified at trial that Noel's forearm wound was superficial, did not injure any major artery or vital organ, and would heal within ten days even without surgical intervention. The Regional Trial Court convicted Marco of frustrated homicide, reasoning that Marco had already executed his intended stabbing act.",
@@ -120,7 +126,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. No. 9344 Sec. 6 (as amended by R.A. No. 10630)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. No. 9344 Sec. 6 (as amended by R.A. No. 10630)",
     timeLimitSeconds: 720,
     factPattern:
       "On a Friday night in Iloilo City, fourteen-year-old Carlo and sixteen-year-old Junjun broke into a closed convenience store to steal cash from the register. Junjun brought a metal bolt cutter, disabled the store's exterior security camera, and instructed Carlo to act as a lookout outside while Junjun pried open the back door and took PHP 40,000.00 from the cash drawer. When police arrived after a silent alarm triggered, Junjun hid the stolen cash inside a drainage pipe and told the officers that he was merely waiting for his cousin. Both minors were charged with robbery, and during trial the prosecution presented evidence of their coordinated conduct and Junjun's attempts to conceal the crime. Defense counsel argued that both Carlo and Junjun are completely exempt from criminal liability because both are below eighteen years of age.",
@@ -156,7 +164,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 8 & 17; People v. Jesalva",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 8 & 17; People v. Jesalva",
     timeLimitSeconds: 720,
     factPattern:
       "After losing a basketball bet in Pasig City, Arnel, Bogs, and Dennis confronted the opposing team's captain, Paolo, outside the covered court. Without any prior meeting or spoken agreement among the three, Arnel suddenly grabbed Paolo's arms from behind and pinned them tightly while Dennis stood directly in front of the alley exit, blocking Paolo's teammates from approaching. Seizing the opportunity, Bogs drew a fan knife and stabbed Paolo twice in the abdomen, causing Paolo's death minutes later, after which all three ran away together in the same direction. Charged with homicide, Arnel and Dennis claimed they could not be held liable as principals because there was no proof of any prior agreement to kill Paolo and only Bogs wielded the knife.",
@@ -192,7 +202,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 14(16), 248 & 249; People v. Enriquez, Jr.",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 14(16), 248 & 249; People v. Enriquez, Jr.",
     timeLimitSeconds: 720,
     factPattern:
       "During a neighborhood fiesta in Bacolod City, Tomas and Ramon engaged in a loud, face-to-face shouting match over an unpaid debt that lasted for five minutes. Ramon shoved Tomas's shoulder and dared him to fight, prompting Tomas to pull a lead pipe from his waist and swing it at Ramon's head, knocking Ramon flat on his back. As Ramon lay dazed and defenseless on the pavement trying to cover his face, Tomas stepped over him and struck his skull three more times, killing him instantly. The prosecution charged Tomas with murder, arguing that the fatal blows were delivered while Ramon was already supine and utterly unable to defend himself. Tomas contended that he can only be convicted of homicide.",
@@ -228,7 +240,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Art. 294(1); People v. De Jesus & People v. Labagala",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Art. 294(1); People v. De Jesus & People v. Labagala",
     timeLimitSeconds: 720,
     factPattern:
       "Armed with a pistol, Greg and Lito entered a pawnshop in Quezon City intending to empty its vault. While Lito forced the cashier to hand over jewelry worth PHP 500,000.00 at gunpoint, the store's security guard, Mang Ben, drew his service firearm to stop them. Greg immediately fired at Mang Ben, killing him on the spot, and as Greg and Lito bolted out the glass door with the sack of jewelry, a stray bullet from Greg's warning shot also struck and killed a passing street vendor outside. The City Prosecutor filed three separate Informations against Greg and Lito: one for robbery, one for murder for Mang Ben's death, and another for homicide for the street vendor's death.",
@@ -264,7 +278,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 267 & 286; People v. Ubongen & People v. Morales",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 267 & 286; People v. Ubongen & People v. Morales",
     timeLimitSeconds: 720,
     factPattern:
       "Furious that his former supplier, Mario, had failed to deliver paid construction materials worth PHP 300,000.00, businessman Arturo and two armed bodyguards intercepted Mario at a parking lot in Pampanga and forced him at gunpoint into the back of Arturo's SUV. They drove Mario to Arturo's fenced warehouse, tied him to a steel chair inside a padlocked storage room, and took his mobile phone. Arturo then called Mario's wife and declared that Mario would not be released until she transferred PHP 300,000.00 to Arturo's bank account to settle Mario's overdue business debt. Police raided the warehouse twenty hours later and rescued Mario. Charged with kidnapping for ransom, Arturo argued that he had no intent to kidnap or extort ransom because he was merely compelling Mario to pay a legitimate, documented debt, making him liable at most for grave coercion.",
@@ -300,7 +316,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar (2022–2025) & QuAMTO · R.A. No. 9165 Sec. 21 (as amended by R.A. 10640); Nisperos v. People",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. No. 9165 Sec. 21 (as amended by R.A. 10640); Nisperos v. People",
     timeLimitSeconds: 720,
     factPattern:
       "Acting on a confidential tip, police officers conducted a buy-bust operation in a busy barangay in Cebu City and arrested Joel after he allegedly handed a poseur-buyer one heat-sealed plastic sachet containing 0.15 grams of white crystalline substance later confirmed as shabu. Because a crowd of onlookers had begun to gather, the arresting officer placed the unmarked sachet inside his pants pocket and drove Joel to the police station three kilometers away. At the station, the officer marked and photographed the sachet in the presence of only a barangay kagawad; no representative from the National Prosecution Service or the media attended, and the officer testified only that 'none was available at that hour' without detailing any earnest efforts made to secure their presence. The trial court convicted Joel of illegal sale of dangerous drugs, ruling that the seized sachet was sufficiently identified in court.",
@@ -336,7 +354,9 @@ export const criminalExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar (2022–2025) & QuAMTO · R.A. No. 9262 Secs. 3 & 5; Ang v. CA & Araza v. People",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. No. 9262 Secs. 3 & 5; Ang v. CA & Araza v. People",
     timeLimitSeconds: 720,
     factPattern:
       "Clara and Rafael were in an exclusive romantic dating relationship for two years in Davao City, though they never lived together nor had a child. When Clara ended the relationship, Rafael refused to accept the breakup and began sending her daily threatening text messages, repeatedly showing up uninvited at her workplace to scream insults accusing her of immorality in front of her colleagues, and posting edited intimate remarks about her on public social media pages. Because of Rafael's relentless harassment, Clara suffered severe anxiety attacks diagnosed by a clinical psychologist and was forced to resign from her job, losing her sole source of income. When the public prosecutor filed a criminal Information against Rafael for committing acts of violence against Clara, Rafael moved to quash on the ground that he and Clara were never married, never cohabited, had no common child, and had already ended their relationship before the incidents occurred.",

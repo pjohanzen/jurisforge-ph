@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@/types/exam";
 
-const CUTOFF = "June 30, 2025 SC Bar Cut-Off";
+const CUTOFF = "June 30, 2026 SC Bar Cut-Off";
 
 export const civilExtraQuestions: ExamQuestion[] = [
   {
@@ -12,7 +12,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "1L_FOUNDATION",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Family Code Art. 36 & Tan-Andal v. Andal (2021)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Family Code Art. 36 & Tan-Andal v. Andal (2021)",
     timeLimitSeconds: 720,
     factPattern:
       "After eight years of marriage, Clarissa filed a petition before the Regional Trial Court to declare her marriage to Marco void from the beginning. During trial, Clarissa did not present any psychiatrist or psychologist to testify on Marco's mental state. Instead, she, Marco's older sister, and their longtime family friend testified in detail that even before the wedding, Marco had been chronically unable to hold steady employment, repeatedly abandoned his family for months to gamble away household funds, and treated his marital and parental duties with total indifference despite repeated family interventions. The Office of the Solicitor General opposed the petition, arguing that the case must be dismissed because no medical expert examined Marco or diagnosed him with a clinical personality disorder. Finding the lay testimonies clear and convincing, the RTC granted the petition.",
@@ -43,7 +45,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "1L_FOUNDATION",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Family Code Arts. 147 & 148",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Family Code Arts. 147 & 148",
     timeLimitSeconds: 720,
     factPattern:
       "In 2016, while still legally married to his estranged wife Elena, Roberto began living exclusively with Bianca in a townhouse in Quezon City. During their seven-year cohabitation, Roberto purchased a condominium unit in Pasig City entirely from his corporate salary, while Bianca left her job to manage their household and raise their two children. When Roberto died in 2023, Bianca filed a claim asserting one-half ownership over the Pasig condominium, contending that her full-time care of the home and children constituted an equal contribution to its acquisition. Elena opposed Bianca's claim and submitted proof that her prior marriage to Roberto had never been annulled or dissolved.",
@@ -79,7 +83,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "1L_FOUNDATION",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Art. 1174 & Nakpil & Sons v. CA",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Art. 1174 & Nakpil & Sons v. CA",
     timeLimitSeconds: 720,
     factPattern:
       "Luzon Cold Logistics Inc. contracted to transport five tons of temperature-sensitive vaccines for MedCare Pharma from Manila to Legazpi City on a fixed delivery date. Although weather advisories had warned two days earlier that a severe typhoon would strike the Bicol region, Luzon Cold Logistics dispatched an aging refrigerated truck with bald tires and a defective cooling seal, and directed its driver to take a flood-prone coastal road instead of the elevated national highway. Midway through the trip, flash floods from the typhoon inundated the coastal road, the truck skidded and stalled, and the entire shipment of vaccines spoiled. When MedCare Pharma demanded indemnification, Luzon Cold Logistics disclaimed liability, insisting that the typhoon was beyond human control.",
@@ -115,7 +121,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Arts. 1403(2)(e) & 1405",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Arts. 1403(2)(e) & 1405",
     timeLimitSeconds: 720,
     factPattern:
       "In March 2024, Mang Tomas verbally agreed to sell his 300-square-meter residential lot in Bulacan to his neighbor Liza for ₱1,200,000, without putting the agreement in writing. Relying on their verbal deal, Liza paid Mang Tomas ₱400,000 as down payment, took possession of the lot with his consent, and built a concrete perimeter fence and a small store thereon. Two months later, Mang Tomas received a higher offer of ₱1,800,000 from a real estate developer and refused to execute a deed of sale or accept Liza's tender of the ₱800,000 balance. When Liza sued for specific performance, Mang Tomas moved to dismiss the complaint on the ground that an oral contract for the sale of real property cannot be enforced in court.",
@@ -151,7 +159,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Art. 448 & Depra v. Dumlao",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Art. 448 & Depra v. Dumlao",
     timeLimitSeconds: 720,
     factPattern:
       "Honestly believing that a vacant 250-square-meter parcel in Laguna was covered by the title he inherited from his father, Paolo secured municipal building permits and constructed a ₱2,500,000 two-story house on the lot. A subsequent relocation survey revealed that the lot actually belonged to his neighbor, Diana, under a title registered decades earlier. Diana immediately sued to compel Paolo to demolish the house at his own expense and vacate the land, whereas Paolo countered by demanding that Diana be ordered to sell the lot to him at fair market value. Both parties stipulated that Paolo had no knowledge of any flaw in his supposed title when he built the house.",
@@ -187,7 +197,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Art. 2176, Ramos v. CA & PSI v. Agana",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Art. 2176, Ramos v. CA & PSI v. Agana",
     timeLimitSeconds: 720,
     factPattern:
       "Marisa underwent a routine appendectomy performed by Dr. Reyes, an accredited consultant surgeon, inside an operating room owned and staffed by St. Jude Medical Center. Three weeks after her discharge, Marisa developed severe abdominal pain and infection, prompting an emergency scan and corrective surgery at another hospital that extracted a surgical gauze pad left inside her abdominal cavity. Marisa sued Dr. Reyes and St. Jude Medical Center for damages, submitting her medical charts and the second surgeon's operative report, but without presenting an independent medical expert to testify on the professional standard of surgical care. Dr. Reyes moved to dismiss, contending that negligence in a medical procedure cannot be established without expert medical testimony.",
@@ -223,7 +235,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Art. 854 & Nuguid v. Nuguid",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Art. 854 & Nuguid v. Nuguid",
     timeLimitSeconds: 720,
     factPattern:
       "Don Alfredo, a widower, died leaving a net estate worth ₱12,000,000 and two legitimate children, Rafael and Sofia. In his duly probated notarial will, Don Alfredo instituted Rafael as sole heir to his entire estate and bequeathed a ₱1,000,000 cash legacy to his longtime driver, Mang Arturo, without mentioning Sofia anywhere in the instrument. During his lifetime, Don Alfredo had never given Sofia any property or advance by way of donation. Sofia assailed the will's dispositions, asserting that both Rafael's institution as sole heir and Mang Arturo's legacy must be invalidated in full so that the entire ₱12,000,000 estate will pass by intestate succession.",
@@ -259,7 +273,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Arts. 810 & 814; Ajero v. CA & Kalaw v. Relova",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Arts. 810 & 814; Ajero v. CA & Kalaw v. Relova",
     timeLimitSeconds: 720,
     factPattern:
       "Esteban, a bachelor with no compulsory heirs, executed a handwritten will entirely written, dated, and signed in his own hand containing three separate dispositions: a house in Baguio to his sister Clara, a parcel of riceland in Pangasinan to his brother Mateo, and a condominium unit in Makati to his nephew Gabriel. A year later, Esteban crossed out Gabriel's name in the third disposition, wrote the name of his niece Bianca above it, and placed only his initials 'E.M.' beside the change. Upon Esteban's death, Gabriel opposed the probate of the entire will, arguing that the unauthenticated alteration rendered the whole instrument void.",
@@ -295,7 +311,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · P.D. No. 1529 Secs. 53 & 95; Fule v. Legare",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "P.D. No. 1529 Secs. 53 & 95; Fule v. Legare",
     timeLimitSeconds: 720,
     factPattern:
       "While registered owner Ernesto was working abroad, his nephew Bruno stole the owner's duplicate Transfer Certificate of Title to Ernesto's vacant lot in Cavite, forged a Deed of Absolute Sale in Bruno's own favor, and succeeded in having a new clean TCT issued in Bruno's name by the Registry of Deeds. Bruno then offered the lot for sale to Veronica, who inspected the vacant property, verified the authenticity and clean status of Bruno's TCT at the Registry of Deeds, paid the full ₱4,000,000 purchase price, and obtained a new TCT in her name. Upon returning to the Philippines and discovering the fraud, Ernesto filed an action for reconveyance and cancellation of Veronica's title, arguing that a forged deed conveys no title whatsoever.",
@@ -331,7 +349,9 @@ export const civilExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Arts. 1207, 1217 & 1219",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Arts. 1207, 1217 & 1219",
     timeLimitSeconds: 720,
     factPattern:
       "Andres, Benito, and Cesar executed a promissory note binding themselves 'jointly and severally' to pay ₱900,000 to creditor Delfin on 15 June 2025. On the due date, Andres paid the entire ₱900,000 to Delfin out of his own funds to avoid default interest. Two days later, unaware that Delfin had already been paid in full, Benito received a signed letter from Delfin gratuitously waiving Benito's ₱300,000 share out of longtime friendship. When Andres subsequently demanded ₱300,000 reimbursement from Benito, Benito refused to pay, presenting Delfin's written waiver.",

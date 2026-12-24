@@ -6,7 +6,7 @@ import { laborExtraQuestions } from "./questions/labor";
 import { politicalExtraQuestions } from "./questions/political";
 import { remedialEthicsExtraQuestions } from "./questions/remedial-ethics";
 
-export const SC_BAR_CUTOFF_LABEL = "June 30, 2025 SC Bar Cut-Off";
+export const SC_BAR_CUTOFF_LABEL = "June 30, 2026 SC Bar Cut-Off";
 
 /**
  * Official modernized Supreme Court Philippine Bar Exam (SPJI) 6-subject structure.
@@ -218,7 +218,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Arts. 1475, 1358 & 1544",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Arts. 1475, 1358 & 1544",
     timeLimitSeconds: 720,
     codalIds: ["cc-art1159", "cc-art1475", "cc-art1544", "cc-art1191"],
     factPattern:
@@ -255,7 +257,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · Civil Code Arts. 2176 & 2180",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Civil Code Arts. 2176 & 2180",
     timeLimitSeconds: 720,
     codalIds: ["cc-art2176"],
     factPattern:
@@ -287,7 +291,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Art. 11(1) & Art. 69",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Art. 11(1) & Art. 69",
     timeLimitSeconds: 720,
     codalIds: ["rpc-art11-1"],
     factPattern:
@@ -320,7 +326,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 4(1) & 48",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 4(1) & 48",
     timeLimitSeconds: 720,
     codalIds: ["rpc-art4-1"],
     factPattern:
@@ -352,7 +360,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 1987 Const. Art. III, Sec. 4 & BP 880",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "1987 Const. Art. III, Sec. 4 & BP 880",
     timeLimitSeconds: 720,
     codalIds: ["const-art3-sec4"],
     factPattern:
@@ -384,7 +394,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 1987 Const. Art. III, Secs. 2 & 3(2)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "1987 Const. Art. III, Secs. 2 & 3(2)",
     timeLimitSeconds: 720,
     codalIds: ["const-art3-sec2"],
     factPattern:
@@ -416,7 +428,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. 11232 (RCC) & Concept Builders",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 11232 (RCC) & Concept Builders",
     timeLimitSeconds: 720,
     codalIds: ["rcc-sec2"],
     factPattern:
@@ -448,7 +462,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 1987 Const. Art. VI, Sec. 28(3) & LGC",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "1987 Const. Art. VI, Sec. 28(3) & LGC",
     timeLimitSeconds: 720,
     codalIds: ["const-art6-sec28-3", "lgc-sec234"],
     factPattern:
@@ -480,7 +496,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · Labor Code Art. 297 & Agabon v. NLRC",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Labor Code Art. 297 & Agabon v. NLRC",
     timeLimitSeconds: 720,
     codalIds: ["lc-art297"],
     factPattern:
@@ -512,7 +530,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · Labor Code Art. 295",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Labor Code Art. 295",
     timeLimitSeconds: 720,
     codalIds: ["lc-art295"],
     factPattern:
@@ -544,7 +564,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 2019 Rules, Rule 7 Sec. 5 & Rule 39 Sec. 47",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "2019 Rules, Rule 7 Sec. 5 & Rule 39 Sec. 47",
     timeLimitSeconds: 720,
     codalIds: ["roc-rule39-sec47", "roc-rule7-sec4-5"],
     factPattern:
@@ -576,7 +598,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar (2023–2025) & QuAMTO · CPRA (A.M. No. 22-09-01-SC) Canon III",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "CPRA (A.M. No. 22-09-01-SC) Canon III",
     timeLimitSeconds: 720,
     codalIds: ["cpra-canon3-sec13"],
     factPattern:
@@ -608,7 +632,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar (2022–2025) & UST QuAMTO · Family Code Art. 26(2) & Republic v. Manalo",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Family Code Art. 26(2) & Republic v. Manalo",
     timeLimitSeconds: 720,
     factPattern:
       "Elena, a Filipino citizen, married Kenji, a Japanese national, in Cebu City. Five years later, due to irreconcilable differences, Elena herself initiated and obtained a valid divorce decree in Japan that capacitated Kenji to remarry under Japanese law. Elena returned to the Philippines and filed a Petition for Judicial Recognition of Foreign Divorce before the Regional Trial Court, attaching an apostilled copy of the Japanese divorce decree, but she failed to present any proof of the pertinent Japanese divorce law. The Office of the Solicitor General opposed on two grounds: (1) Elena, being the Filipino spouse, initiated the divorce; and (2) Japanese law was not proven.",
@@ -644,7 +670,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 1987 Const. Art. VI, Sec. 21 & Balag v. Senate",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "1987 Const. Art. VI, Sec. 21 & Balag v. Senate",
     timeLimitSeconds: 720,
     factPattern:
       "During a Senate committee inquiry in aid of legislation on alleged procurement irregularities, resource person Marco refused to answer questions regarding his private company's bids, prompting the committee to cite him in contempt and order his detention in the Senate premises 'until he purges himself of contempt.' Three months later, the committee submitted its final report and terminated the inquiry, and Congress adjourned sine die, yet the Senate Sergeant-at-Arms refused to release Marco because he still had not answered the committee's questions.",
@@ -680,7 +708,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · RPC Arts. 308, 310 & 315(1)(b)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "RPC Arts. 308, 310 & 315(1)(b)",
     timeLimitSeconds: 720,
     factPattern:
       "Dante was employed as a bank teller at Metro Savings Bank. During his shift, a depositor handed Dante PHP 250,000.00 in cash for deposit to the depositor's savings account. Instead of crediting the account, Dante pocketed the PHP 250,000.00 and used it to pay his personal gambling debts. The prosecutor charged Dante with Estafa with abuse of confidence under Article 315(1)(b) of the Revised Penal Code, arguing that the money was received in trust.",
@@ -716,7 +746,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar (2022–2025) & UST QuAMTO · Rule 65 Sec. 1 & Doctrine of Hierarchy of Courts",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Rule 65 Sec. 1 & Doctrine of Hierarchy of Courts",
     timeLimitSeconds: 720,
     factPattern:
       "After the Regional Trial Court denied Apex Builders' Motion for Reconsideration of an interlocutory order denying its Motion to Dismiss, Apex Builders bypassed the Court of Appeals and filed a Petition for Certiorari under Rule 65 directly before the Supreme Court. Apex argued that the RTC committed grave abuse of discretion and that the Supreme Court has concurrent original jurisdiction over Rule 65 petitions, without citing any transcendental importance or special compelling reason for direct resort.",
@@ -751,7 +783,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar (2022–2025) & UST QuAMTO · NIRC Sec. 100 as amended by R.A. 10963 (TRAIN)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIRC Sec. 100 as amended by R.A. 10963 (TRAIN)",
     timeLimitSeconds: 720,
     factPattern:
       "To raise urgent working capital during a liquidity crunch, Solaris Trading Corp. sold 10,000 unlisted common shares it held in an unrelated company to an arm's-length buyer, Pacific Ventures Inc., for PHP 6,000,000.00. The fair market value of the shares on the date of sale was PHP 8,000,000.00. The BIR assessed Solaris Trading Corp. for Donor's Tax on the PHP 2,000,000.00 difference under Section 100 of the NIRC, insisting that any transfer for less than full and adequate consideration is automatically subject to Donor's Tax regardless of intent.",
@@ -781,7 +815,9 @@ export const sampleQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
-    barBasis: "PH Bar (2023–2025) & UST QuAMTO · R.A. 8293 (IP Code) Sec. 155 & Kolin Electronics",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 8293 (IP Code) Sec. 155 & Kolin Electronics",
     timeLimitSeconds: 720,
     factPattern:
       "BrewCraft Corp. is the registered owner of the trademark 'KAPE LUNA' for roasted coffee beans and ready-to-drink coffee beverages under Class 30. Two years later, a competitor, Luna Roasters Inc., began selling bottled cold-brew coffee bearing the bold mark 'KAPE LUNA EXPRESS' in a different bottle shape and color scheme. When sued for trademark infringement under the IP Code, Luna Roasters argued that under the Holistic Test, the different packaging colors and bottle design negate any likelihood of confusion.",

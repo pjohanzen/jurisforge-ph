@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@/types/exam";
 
-const CUTOFF_LABEL = "June 30, 2025 SC Bar Cut-Off";
+const CUTOFF_LABEL = "June 30, 2026 SC Bar Cut-Off";
 
 export const laborExtraQuestions: ExamQuestion[] = [
   {
@@ -12,15 +12,17 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Four-Fold Test & Two-Tiered Test (Francisco v. NLRC; Ditiangkin v. Lazada E-Services)",
+      "Four-Fold Test & Two-Tiered Test (Francisco v. NLRC; Ditiangkin v. Lazada E-Services)",
     timeLimitSeconds: 720,
     factPattern:
       "Marco was engaged by QuickBite Delivery Inc. as a 'partner rider' under a written Service Agreement stating that he was a self-employed provider paid per completed delivery. However, QuickBite required him to wear company-branded uniforms, follow fixed daily shift schedules assigned through its mobile application, and adhere to a proprietary route-tracking algorithm that automatically imposed account suspensions whenever he declined orders. QuickBite also prohibited him from accepting deliveries for competing platforms. After two years of working exclusively for QuickBite and relying on it as his sole source of income, his account was permanently deactivated without notice or explanation, prompting him to file a complaint for illegal dismissal before the Labor Arbiter. QuickBite moved to dismiss, insisting that the Labor Arbiter lacked jurisdiction because the Service Agreement expressly disclaimed any employment relationship.",
     questionPrompt:
       "Does the Labor Arbiter have jurisdiction over Marco's complaint? Explain.",
     suggestedAnswer:
-      "Yes, the Labor Arbiter has jurisdiction because an employer-employee relationship exists between QuickBite Delivery Inc. and Marco. Under settled jurisprudence (Francisco v. NLRC; Ditiangkin v. Lazada E-Services Philippines, Inc.), the existence of an employment relationship is determined by law and not by the label attached by the parties in a contract, applying the four-fold test—specifically the control test as the most crucial element—and the two-tiered economic reality test. Here, QuickBite exercised pervasive control not only over the delivery results but also over the means and methods of Marco's work by mandating uniforms, fixed daily shifts, algorithmic route compliance, and disciplinary suspensions for declined orders, while Marco was economically dependent on QuickBite for two years under an exclusivity requirement. Consequently, Marco is an employee of QuickBite, and his illegal dismissal complaint falls squarely within the original and exclusive jurisdiction of the Labor Arbiter under Article 224 of the Labor Code.",
+      "Yes, the Labor Arbiter has jurisdiction because an employer-employee relationship exists between QuickBite Delivery Inc. and Marco. Under settled jurisprudence (Francisco v. NLRC; Ditiangkin v. Lazada E-Services Philippines, Inc.), the existence of an employment relationship is determined by law and not by the label attached by the parties in a contract, applying a two-tiered test: the four-fold test, with control as the most crucial element, and the economic dependence test. Here, QuickBite exercised pervasive control not only over the delivery results but also over the means and methods of Marco's work by mandating uniforms, fixed daily shifts, algorithmic route compliance, and disciplinary suspensions for declined orders, while Marco was economically dependent on QuickBite for two years under an exclusivity requirement. Consequently, Marco is an employee of QuickBite, and his illegal dismissal complaint falls squarely within the original and exclusive jurisdiction of the Labor Arbiter under Article 224 of the Labor Code.",
     controllingDoctrines: [
       {
         citation: "Francisco v. NLRC, G.R. No. 170087 & Ditiangkin v. Lazada E-Services Philippines, Inc., G.R. No. 246892",
@@ -50,7 +52,9 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · Labor Code Art. 106 & DOLE D.O. No. 174-17",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Labor Code Art. 106 & DOLE D.O. No. 174-17",
     timeLimitSeconds: 720,
     factPattern:
       "Pacifica Canning Corp. entered into a Manpower Supply Agreement with Zenith Services Co. to deploy 40 fish-cleaning and canning-line workers to Pacifica's tuna processing plant in General Santos City. Zenith had a paid-up capital of only ₱500,000, owned no canning machinery or processing tools, and its deployed personnel used Pacifica's conveyor belts and knives while receiving daily production instructions directly from Pacifica's floor supervisors. When Zenith failed to pay the workers' 13th-month pay and holiday differentials, the workers filed a complaint before the NLRC against both Zenith and Pacifica seeking regularization with Pacifica and solidary payment of their money claims. Pacifica countered that it had already paid Zenith the full contract price and presented a DOLE Certificate of Registration issued in Zenith's favor.",
@@ -65,9 +69,9 @@ export const laborExtraQuestions: ExamQuestion[] = [
           "Lack of substantial capital (₱5M threshold) or equipment coupled with performance of core activities, or lack of control by the contractor, constitutes prohibited labor-only contracting.",
       },
       {
-        citation: "Alilin v. Petron Corporation, G.R. No. 177592",
+        citation: "Alilin v. Petron Corporation, G.R. No. 177592; Babas v. Lorenzo Shipping Corporation, G.R. No. 186091",
         summary:
-          "A DOLE registration certificate is not conclusive proof of legitimate contracting; in labor-only contracting, the principal becomes the direct employer solidarily liable with the contractor.",
+          "A principal claiming that its contractor is legitimate bears the burden of proving it (Alilin). A DOLE certificate of registration is not conclusive evidence of that status (Babas). In labor-only contracting, the principal is deemed the employer of the workers supplied.",
       },
     ],
     materialFacts: [
@@ -86,8 +90,10 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Art. 296 & Abbott Laboratories, Philippines v. Alcaraz",
+      "Labor Code Art. 296 & Abbott Laboratories, Philippines v. Alcaraz",
     timeLimitSeconds: 720,
     factPattern:
       "On January 15, 2024, Clara was hired by Meridian Pharma Inc. as a Medical Affairs Officer under a written six-month employment contract stating that her retention depended on 'satisfactory performance to be evaluated by management.' At the time of her hiring, Meridian's HR department did not furnish Clara with any job description, key performance indicators, or written criteria explaining what constituted satisfactory performance. On June 10, 2024, Meridian served Clara a notice of termination effective June 15, 2024, stating that she failed to meet company expectations based on an internal grading rubric shown to her for the very first time during her exit interview. Clara filed a complaint for illegal dismissal, while Meridian argued that it had every right to terminate her before the sixth month for failing to qualify.",
@@ -122,8 +128,10 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Morales v. Harbour Centre Port Terminal, Inc. & Blue Dairy Corp. v. NLRC",
+      "Morales v. Harbour Centre Port Terminal, Inc. & Blue Dairy Corp. v. NLRC",
     timeLimitSeconds: 720,
     factPattern:
       "Tessa served for eight years as Branch Operations Manager of MetroVault Bank in Cebu City, supervising 18 employees and earning ₱95,000 monthly. Two weeks after Tessa reported anomalous loan approvals involving the Regional Vice President to the bank's Audit Committee, management issued a memorandum immediately reassigning her as a 'Special Projects Researcher' at a remote sub-branch in northern Samar with no subordinates, no defined duties, and a desk placed inside a storage room, although her monthly salary remained unchanged. When Tessa sought reconsideration citing her family responsibilities in Cebu and the absence of clear duties, the Regional Vice President told her to 'take the transfer or resign.' Feeling humiliated and stripped of meaningful work, Tessa stopped reporting and filed a complaint for illegal dismissal, which MetroVault opposed as a valid exercise of managerial authority since her salary was untouched.",
@@ -154,14 +162,16 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Art. 298 & Lopez Sugar Corp. v. Federation of Free Workers",
+      "Labor Code Art. 298 & Lopez Sugar Corp. v. Federation of Free Workers",
     timeLimitSeconds: 720,
     factPattern:
       "Citing rising fuel costs and a projected 15% drop in quarterly revenues, Horizon Apparel Corp. decided to downsize its workforce by dismissing 25 factory sewers, including Lorna, who had worked for the company for ten years. On March 1, 2025, Horizon handed Lorna a written notice informing her that her employment would end on March 15, 2025, and mailed a copy of the notice to the DOLE Regional Office on the same date, offering separation pay equivalent to one-half month pay per year of service. During the proceedings before the Labor Arbiter, Horizon submitted only unaudited internal income statements prepared by its accounting clerk and failed to show that it had first adopted cost-cutting measures or applied objective selection criteria such as seniority or efficiency ratings. Lorna challenged the validity of her dismissal.",
     questionPrompt: "Was Lorna's termination valid? Explain.",
     suggestedAnswer:
-      "No, Lorna's termination was invalid for failure to comply with both the substantive and procedural requirements of retrenchment to prevent losses. Under Article 298 (formerly 283) of the Labor Code and Lopez Sugar Corp. v. Federation of Free Workers, valid retrenchment requires: (1) proof of substantial, serious, actual or reasonably imminent business losses established by audited financial statements prepared by independent external auditors; (2) that retrenchment is reasonably necessary and resorted to only after less drastic cost-cutting measures fail; (3) the use of fair and reasonable selection criteria such as seniority, status, or efficiency; (4) payment of statutory separation pay; and (5) written notice served on both the employee and the DOLE at least 30 days prior to the intended date of termination. Here, Horizon relied merely on unaudited internal income statements, failed to prove prior cost-cutting measures or fair selection criteria, and gave only 14 days' notice instead of the mandatory 30-day advance notice to Lorna and the DOLE. Consequently, Lorna was illegally dismissed and is entitled to reinstatement with full backwages.",
+      "No, Lorna's termination was invalid for failure to comply with both the substantive and procedural requirements of retrenchment to prevent losses. Under Article 298 (formerly 283) of the Labor Code, as applied in Lopez Sugar Corp. v. Federation of Free Workers and Asian Alcohol Corp. v. NLRC, valid retrenchment requires: (1) proof of substantial, serious, actual or reasonably imminent business losses, normally shown by financial statements audited by independent external auditors; (2) that retrenchment is reasonably necessary and resorted to only after less drastic cost-cutting measures fail; (3) the use of fair and reasonable selection criteria such as seniority, status, or efficiency; (4) payment of statutory separation pay; and (5) written notice served on both the employee and the DOLE at least 30 days prior to the intended date of termination. Here, Horizon relied merely on unaudited internal income statements, failed to prove prior cost-cutting measures or fair selection criteria, and gave only 14 days' notice instead of the mandatory 30-day advance notice to Lorna and the DOLE. Consequently, Lorna was illegally dismissed and is entitled to reinstatement with full backwages.",
     controllingDoctrines: [
       {
         citation: "Labor Code Art. 298 (formerly 283)",
@@ -169,9 +179,9 @@ export const laborExtraQuestions: ExamQuestion[] = [
           "Retrenchment to prevent losses requires written notice to both the worker and the DOLE at least one month before the intended date and payment of separation pay.",
       },
       {
-        citation: "Lopez Sugar Corp. v. Federation of Free Workers, G.R. Nos. 75700-01",
+        citation: "Lopez Sugar Corp. v. Federation of Free Workers, G.R. Nos. 75700-01; Asian Alcohol Corp. v. NLRC, G.R. No. 131108",
         summary:
-          "Losses must be substantial, serious, and proven by independent audited financial statements, alongside exhaustion of less drastic measures and fair selection criteria.",
+          "Losses must be substantial and reasonably imminent and be sufficiently proven, normally by independently audited financial statements, with less drastic measures tried first (Lopez Sugar); the employees to be retrenched must be chosen by fair and reasonable criteria (Asian Alcohol).",
       },
     ],
     materialFacts: [
@@ -190,14 +200,16 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Art. 301 & Exocet Security and Allied Services Corp. v. Serrano",
+      "Labor Code Art. 301 & Exocet Security and Allied Services Corp. v. Serrano",
     timeLimitSeconds: 720,
     factPattern:
       "Mateo was a regular security guard employed by Sentinel Shield Security Agency and assigned to guard the warehouse of Apex Electronics in Laguna. On February 1, 2024, Apex Electronics terminated its security service contract with Sentinel Shield, prompting Sentinel Shield to relieve Mateo from his post and place him on off-detail status with instructions to wait for his next assignment. Mateo regularly reported to the agency's headquarters to inquire about new postings, yet Sentinel Shield neither deployed him to another client nor paid him any wages or separation pay. On September 10, 2024—more than seven months after he was pulled out—Mateo filed a complaint for illegal dismissal, to which Sentinel Shield replied that Mateo was never dismissed and remained on its active roster awaiting a suitable vacancy.",
     questionPrompt: "Is Sentinel Shield's defense tenable? Explain.",
     suggestedAnswer:
-      "No, Sentinel Shield's defense is untenable because placing Mateo on off-detail or floating status beyond six months ripened into constructive and illegal dismissal. Under Article 301 (formerly 286) of the Labor Code, applied by analogy to security guards placed on temporary off-detail status (Exocet Security and Allied Services Corp. v. Serrano), a bona fide suspension of employment or floating status shall not exceed six (6) months. Before the lapse of six months, the security agency must either reinstate the guard to a new post or validly terminate employment for an authorized cause with payment of separation pay; otherwise, failure to reassign the guard after six months constitutes constructive dismissal. Here, Sentinel Shield left Mateo without any assignment or pay for more than seven months despite his diligent reporting to headquarters. Therefore, Sentinel Shield's defense fails, and Mateo is entitled to reinstatement or separation pay plus full backwages reckoned from the expiration of the six-month period.",
+      "No, Sentinel Shield's defense is untenable because placing Mateo on off-detail or floating status beyond six months ripened into constructive and illegal dismissal. Under Article 301 (formerly 286) of the Labor Code, applied by analogy to security guards placed on temporary off-detail status (Exocet Security and Allied Services Corp. v. Serrano), a bona fide suspension of employment or floating status shall not exceed six (6) months. Before the lapse of six months, the security agency must either reinstate the guard to a new post or validly terminate employment for an authorized cause with payment of separation pay; otherwise, failure to reassign the guard after six months constitutes constructive dismissal. Here, Sentinel Shield left Mateo without any assignment or pay for more than seven months despite his diligent reporting to headquarters, and nothing shows that he refused an offered post, unlike the guard in Exocet, whose claim failed for that reason. Therefore, Sentinel Shield's defense fails, and Mateo is entitled to reinstatement or separation pay plus full backwages reckoned from the expiration of the six-month period.",
     controllingDoctrines: [
       {
         citation: "Labor Code Art. 301 (formerly 286)",
@@ -207,7 +219,7 @@ export const laborExtraQuestions: ExamQuestion[] = [
       {
         citation: "Exocet Security and Allied Services Corp. v. Serrano, G.R. No. 198538",
         summary:
-          "Placing a security guard on floating or off-detail status beyond six months without reassignment or valid termination with separation pay constitutes constructive dismissal.",
+          "Floating or off-detail status is allowed for at most six months, after which failure to reassign ordinarily amounts to constructive dismissal; Exocet itself found none because the guard had refused an offered reassignment.",
       },
     ],
     materialFacts: [
@@ -226,8 +238,10 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Art. 100 & Vergara, Jr. v. Coca-Cola Bottlers Philippines, Inc.",
+      "Labor Code Art. 100 & Vergara, Jr. v. Coca-Cola Bottlers Philippines, Inc.",
     timeLimitSeconds: 720,
     factPattern:
       "For nine consecutive years from 2015 to 2023, Solaris Manufacturing Corp. granted all its rank-and-file employees an annual 'Mid-Year Rice and Grocery Allowance' of ₱10,000 every June, regardless of whether the company posted profits or incurred losses, and without any written condition in the CBA or employee handbook. During the same period, Solaris also paid a year-end 'Productivity Incentive' strictly conditioned under its employee handbook on achieving at least 95% plant output efficiency. In 2024, citing tightening margins, management unilaterally discontinued both the ₱10,000 Mid-Year Rice and Grocery Allowance and the year-end Productivity Incentive, noting that plant output efficiency for 2024 fell to 82%. The union filed a complaint challenging the withdrawal of both benefits.",
@@ -244,7 +258,7 @@ export const laborExtraQuestions: ExamQuestion[] = [
       {
         citation: "Producers Bank of the Philippines v. NLRC, G.R. No. 100701",
         summary:
-          "A bonus or incentive expressly conditioned on achieving specified performance or profit targets is not demandable when the condition fails to occur.",
+          "A bonus is a management prerogative and is not demandable unless it has become part of wage or compensation; an employer cannot be forced to distribute a bonus it can no longer afford.",
       },
     ],
     materialFacts: [
@@ -263,8 +277,10 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Arts. 259 & 263; Standard Chartered Bank Employees Union v. Confesor",
+      "Labor Code Arts. 259 & 263; Standard Chartered Bank Employees Union v. Confesor",
     timeLimitSeconds: 720,
     factPattern:
       "Shortly after Samahan ng mga Manggagawa sa Kalinga (SMK) was certified as the sole and exclusive bargaining agent of the rank-and-file workers of Kalinga Footwear Inc., SMK submitted its collective bargaining proposals to management. Over the next six months, Kalinga's negotiators repeatedly postponed scheduled meetings, sent representatives who had no authority to make commitments, rejected every economic proposal without offering any counter-proposal, and simultaneously circulated memos warning employees that union membership would jeopardize their year-end bonuses. When negotiations stalled completely, SMK filed a complaint before the Labor Arbiter charging Kalinga Footwear Inc. with violating the workers' labor relations rights. Kalinga argued that the law does not compel an employer to agree to a union's proposals.",
@@ -281,7 +297,7 @@ export const laborExtraQuestions: ExamQuestion[] = [
       {
         citation: "Standard Chartered Bank Employees Union (NUBE) v. Confesor, G.R. No. 114974",
         summary:
-          "Surface bargaining—merely going through the motions of negotiation without sincere intent to reach an agreement—breaches the statutory duty to bargain collectively.",
+          "Surface bargaining—merely going through the motions of negotiation without sincere intent to reach an agreement—breaches the duty to bargain in good faith, although the Court found that it was not proven in that case.",
       },
     ],
     materialFacts: [
@@ -300,8 +316,10 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Labor Code Arts. 278 & 279; Gold City Integrated Port Service, Inc. v. NLRC",
+      "Labor Code Arts. 278 & 279; Gold City Integrated Port Service, Inc. v. NLRC",
     timeLimitSeconds: 720,
     factPattern:
       "Following a bargaining deadlock with Crown Steel Corp., the rank-and-file union staged a strike on April 10, 2025, without conducting a strike vote among its members and without filing a notice of strike with the NCMB. During the strike, union president Ramon and union secretary Liza led the picket line, while ordinary union member Dante merely marched peacefully holding a placard and never obstructed ingress or egress, whereas another ordinary member, Paolo, hurled rocks at delivery trucks and injured a company driver. Crown Steel filed a petition to declare the strike illegal and sought the dismissal of Ramon, Liza, Dante, and Paolo. All four argued that the right to strike is constitutionally protected and none of them may be terminated.",
@@ -337,20 +355,22 @@ export const laborExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis:
-      "PH Bar & UST QuAMTO · Periquet v. NLRC & Goodrich Manufacturing Corp. v. Ativo",
+      "Periquet v. NLRC & Goodrich Manufacturing Corp. v. Ativo",
     timeLimitSeconds: 720,
     factPattern:
       "After 14 years of regular service as a machinist earning ₱28,000 a month at Atlas Metalworks Corp., Nestor was abruptly dismissed without just or authorized cause on May 2, 2025. Knowing that Nestor's wife was then hospitalized for emergency surgery and that he had no savings, the HR Manager offered him ₱45,000 in cash on the condition that he immediately sign a pre-printed 'Release, Waiver, and Quitclaim' relinquishing all claims for backwages, separation pay, and illegal dismissal, even though his statutory separation pay and accrued benefits alone exceeded ₱210,000. Desperate for hospital funds, Nestor signed the document before a notary public and received the ₱45,000, but two months later filed a complaint for illegal dismissal. Atlas Metalworks moved to dismiss, contending that the notarized document voluntarily executed by Nestor bars any further claim.",
     questionPrompt:
       "Does the signed document bar Nestor's complaint for illegal dismissal? Explain.",
     suggestedAnswer:
-      "No, the notarized quitclaim does not bar Nestor's complaint for illegal dismissal because it is invalid for having been executed under economic duress and for an unconscionably low consideration. Under settled jurisprudence (Periquet v. NLRC; Goodrich Manufacturing Corp. v. Ativo), while deeds of release and quitclaim are not per se void when voluntarily entered into for a reasonable settlement, they are strictly scrutinized and frowned upon in labor law because employers and employees do not stand on equal footing. A quitclaim is struck down where there is clear proof that the waiver was wangled from an unsuspecting or gullible worker, executed under fraud, intimidation, or dire economic necessity, or where the consideration is unconscionably low and grossly disproportionate to what the worker is legally entitled to receive. Here, Atlas Metalworks took advantage of Nestor's wife's emergency hospitalization to extract a pre-printed waiver for ₱45,000—less than a quarter of his over ₱210,000 in statutory entitlements following an unlawful dismissal. Consequently, the quitclaim is void and does not preclude Nestor's illegal dismissal suit, although the ₱45,000 already received shall be deducted from his final monetary award.",
+      "No, the notarized quitclaim does not bar Nestor's complaint for illegal dismissal because it is invalid for having been wangled from him by exploiting his desperate situation and for an unconscionably low consideration. Under settled jurisprudence (Periquet v. NLRC; Goodrich Manufacturing Corp. v. Ativo), while deeds of release and quitclaim are not per se void when voluntarily entered into for a reasonable settlement, they are strictly scrutinized and frowned upon in labor law because employers and employees do not stand on equal footing. A quitclaim is struck down where there is clear proof that the waiver was wangled from an unsuspecting or gullible person, or where its terms are unconscionable on their face; it binds only when made voluntarily, with full understanding, and for a credible and reasonable consideration. Here, Atlas Metalworks took advantage of Nestor's wife's emergency hospitalization to extract a pre-printed waiver for ₱45,000—less than a quarter of his over ₱210,000 in statutory entitlements following an unlawful dismissal. Consequently, the quitclaim is void and does not preclude Nestor's illegal dismissal suit, although the ₱45,000 already received shall be deducted from his final monetary award.",
     controllingDoctrines: [
       {
         citation: "Periquet v. NLRC, G.R. No. 91298 & Goodrich Manufacturing Corp. v. Ativo, G.R. No. 188002",
         summary:
-          "Quitclaims are invalid when executed under economic duress or for an unconscionably low consideration disproportionate to statutory entitlements; amounts paid are merely deducted from the final award.",
+          "A voluntary quitclaim for a reasonable settlement binds the parties, as both cases held; it is annulled only when wangled from an unsuspecting or gullible person or when its terms are unconscionable.",
       },
     ],
     materialFacts: [

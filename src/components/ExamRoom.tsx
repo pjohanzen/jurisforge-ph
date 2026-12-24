@@ -15,7 +15,6 @@ import {
   Eraser,
   FilePlus2,
   Flag,
-  GripHorizontal,
   GripVertical,
   Highlighter,
   Italic,
@@ -38,36 +37,113 @@ import {
 } from "lucide-react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useAppFeedback } from "@/components/AppShell";
+import { useUpgrade } from "@/components/billing/UpgradeProvider";
 import { CodalDrawer } from "@/components/CodalDrawer";
+import { AlacChecklistBar } from "@/components/exam/AlacChecklistBar";
+import {
+  deleteExamDraft,
+  generateAttemptId,
+  loadExamDraft,
+  saveAuthResumeDraft,
+  saveExamDraft,
+} from "@/components/exam/draft-storage";
+import {
+  buildClientQuestionPayload,
+  buildFullQuestionText,
+  computeAlacChecklist,
+  countWords,
+  handlePlainTextPaste,
+  readEditorPlainText,
+  writeEditorPlainText,
+} from "@/components/exam/exam-helpers";
+import {
+  ExamGradeFailure,
+  gradeFailureFrom,
+  isGradeResponse,
+  type ExamFailure,
+} from "@/components/exam/ExamGradeFailure";
+import {
+  rememberQuestion,
+  useExamQuestion,
+  useExamSiblings,
+} from "@/components/exam/ExamQuestionSource";
+import {
+  ExamLoadError,
+  ExamNotFound,
+  ExamSkeleton,
+  ExamSourceLine,
+} from "@/components/exam/ExamStatus";
+import { GradingLoadingPanel } from "@/components/exam/GradingLoadingPanel";
+import { HighlightedFactPattern } from "@/components/exam/HighlightedFactPattern";
 import { useMascot } from "@/components/mascot/MascotProvider";
+import { AccountUnavailableNotice } from "@/components/session/AccountUnavailableNotice";
+import { useSession } from "@/components/session/SessionProvider";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { addHighlight, formatTime, tickTime } from "@/lib/exam-utils";
-import { modalBackdrop, modalSurface, springs } from "@/lib/motion";
+import { Dialog } from "@/components/ui/Dialog";
+import { Notice } from "@/components/ui/Notice";
+import { api } from "@/lib/api/client";
+import { LIMITS } from "@/lib/contracts/api";
+import { addHighlight, formatTime } from "@/lib/exam-utils";
+import { springs } from "@/lib/motion";
 import { useStudyStore } from "@/lib/store";
-import { getQuestionsBySpjiSubject } from "@/lib/syllabus/ph-subjects";
-import type { ExamMode, Highlight, HighlightColor } from "@/types/exam";
+import type { ExamMode, ExamQuestion, Highlight, HighlightColor } from "@/lib/types/domain";
 
 interface FloatingToolbarPos {
   top: number;
   left: number;
 }
 
+/** Answers shorter than this get a warning before they are submitted. */
+const SHORT_ANSWER_WORDS = 30;
+
+const clockTime = () =>
+  new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** Finds the question first, so the room itself always has one. `sessionId` is the question id. */
 export default function ExamRoom({ sessionId }: { sessionId: string }) {
-  const router = useRouter();
-  const { notify } = useAppFeedback();
   const { setExamMode } = useMascot();
+  const userId = useStudyStore((s) => s.activeUserId);
+  const state = useExamQuestion(sessionId);
 
   useEffect(() => {
     setExamMode(true);
     return () => setExamMode(false);
   }, [setExamMode]);
+
+  if (state.status === "loading") return <ExamSkeleton label="Loading the question" />;
+  if (state.status === "not_found") {
+    return (
+      <ExamNotFound
+        title="We could not find that question"
+        href="/subjects"
+        action="Choose another question"
+      >
+        The link may be old or mistyped. Nothing you wrote has been removed.
+      </ExamNotFound>
+    );
+  }
+  if (state.status === "error") return <ExamLoadError error={state.error} onRetry={state.retry} />;
+
+  // Remounting on a change of account keeps one student's text out of another's room.
+  return (
+    <ExamRoomInner
+      key={`${userId ?? "local"}:${state.question.id}`}
+      userId={userId}
+      question={state.question}
+    />
+  );
+}
+
+function ExamRoomInner({ userId, question }: { userId: string | null; question: ExamQuestion }) {
+  const router = useRouter();
+  const { notify } = useAppFeedback();
+  const { openUpgrade } = useUpgrade();
+  const { setUsage } = useSession();
   const profile = useStudyStore((s) => s.profile);
   const attempts = useStudyStore((s) => s.attempts);
-  const customQuestions = useStudyStore((s) => s.customQuestions);
   const flaggedQuestionIds = useStudyStore((s) => s.flaggedQuestionIds);
   const toggleFlagQuestion = useStudyStore((s) => s.toggleFlagQuestion);
   const saveAttempt = useStudyStore((s) => s.saveAttempt);
-  const resolveQuestion = useStudyStore((s) => s.resolveQuestion);
 
   const gradedQuestionIds = useMemo(
     () => new Set(attempts.filter((a) => a.evaluation).map((a) => a.questionId)),
@@ -78,11 +154,7 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     [flaggedQuestionIds]
   );
 
-  const question = resolveQuestion(sessionId);
-  const subjectQuestions = useMemo(
-    () => getQuestionsBySpjiSubject(question.spjiSubjectId, customQuestions),
-    [question.spjiSubjectId, customQuestions]
-  );
+  const subjectQuestions = useExamSiblings(question);
   const subjectIndex = Math.max(
     0,
     subjectQuestions.findIndex((q) => q.id === question.id)
@@ -98,25 +170,32 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     (Number(profile?.timerMinutes) || 12) * 60
   );
 
-  const [mode, setMode] = useState<ExamMode>(profile.defaultMode);
-  const [seconds, setSeconds] = useState(initialSeconds);
+  // Read once, after the account is known (the loader guarantees it).
+  const [draft] = useState(() => loadExamDraft(userId, question.id));
+
+  const [mode, setMode] = useState<ExamMode>(() => {
+    const requested = new URLSearchParams(window.location.search).get("mode");
+    return requested === "LAW_SCHOOL" || requested === "SC_BAR" ? requested : profile.defaultMode;
+  });
+  const [seconds, setSeconds] = useState(draft?.remainingSeconds ?? initialSeconds);
   const [paused, setPaused] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarFilter, setSidebarFilter] = useState<"all" | "flagged">("all");
   const [isCompactViewport, setIsCompactViewport] = useState(false);
   const [mobilePane, setMobilePane] = useState<"facts" | "answer">("facts");
-  const [answer, setAnswer] = useState("");
-  const [scratchpad, setScratchpad] = useState("");
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [answer, setAnswer] = useState(draft?.answer ?? "");
+  const [scratchpad, setScratchpad] = useState(draft?.scratchpad ?? "");
+  const [highlights, setHighlights] = useState<Highlight[]>(draft?.highlights ?? []);
   const [scratchOpen, setScratchOpen] = useState(false);
   const [codalsOpen, setCodalsOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(() => mode === "LAW_SCHOOL");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<ExamFailure | null>(null);
   const [fontSize, setFontSize] = useState<16 | 18 | 20>(18);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
-  const [savedAt, setSavedAt] = useState<string>("Not saved yet");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [activeFormats, setActiveFormats] = useState({
     bold: false,
     italic: false,
@@ -126,10 +205,73 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     null
   );
 
-  const editorRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const factRef = useRef<HTMLParagraphElement>(null);
   const factPaneRef = useRef<HTMLDivElement>(null);
-  const hydratedDraft = useRef(false);
+  const textRef = useRef({ answer, scratchpad, highlights });
+  textRef.current = { answer, scratchpad, highlights };
+  const secondsRef = useRef(seconds);
+  const attemptIdRef = useRef(draft?.attemptId);
+  const inFlightRef = useRef(false);
+  /** Set once the grade is saved, so nothing writes the finished draft back. */
+  const doneRef = useRef(false);
+  const mountedRef = useRef(true);
+  const timeUpShownRef = useRef(false);
+
+  const snapshot = useCallback(
+    () => ({
+      ...textRef.current,
+      remainingSeconds: secondsRef.current,
+      attemptId: attemptIdRef.current,
+    }),
+    []
+  );
+
+  const persist = useCallback(() => {
+    if (doneRef.current) return;
+    const saved = saveExamDraft(userId, question.id, snapshot());
+    setSaveFailed(!saved);
+    if (saved) setSavedAt(clockTime());
+  }, [userId, question.id, snapshot]);
+
+  const saveLabel = saveFailed
+    ? "Not saved on this device"
+    : savedAt
+    ? `Saved ${savedAt}`
+    : "Not saved yet";
+
+  const attachEditor = useCallback((node: HTMLDivElement | null) => {
+    editorRef.current = node;
+    if (node && !node.textContent) writeEditorPlainText(node, textRef.current.answer);
+  }, []);
+
+  function replaceAnswer(next: string) {
+    setAnswer(next);
+    writeEditorPlainText(editorRef.current, next);
+  }
+
+  useEffect(() => {
+    persist();
+  }, [answer, scratchpad, highlights, persist]);
+
+  useEffect(() => {
+    if (seconds % 5 === 0) persist();
+  }, [seconds, persist]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") persist();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      mountedRef.current = false;
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", persist);
+      persist();
+    };
+  }, [persist]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 1023px)");
@@ -141,13 +283,6 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
-
-  // Preserve editor content if viewport crosses the 1024px breakpoint
-  useEffect(() => {
-    if (editorRef.current && answer && editorRef.current.innerText !== answer) {
-      editorRef.current.innerText = answer;
-    }
-  }, [isCompactViewport, answer]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -166,106 +301,98 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // Counts down to a deadline: a throttled background tab cannot gain time.
+  const running = !paused && !confirmOpen && !submitting;
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const paramMode = params.get("mode");
-    if (paramMode === "LAW_SCHOOL" || paramMode === "SC_BAR") {
-      setMode(paramMode);
-      if (paramMode === "LAW_SCHOOL") setGuideOpen(true);
-    }
-  }, []);
+    if (!running) return;
+    const deadline = Date.now() + secondsRef.current * 1000;
+    const sync = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      secondsRef.current = left;
+      setSeconds(left);
+    };
+    const id = setInterval(sync, 500);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", sync);
+      sync();
+    };
+  }, [running]);
 
   useEffect(() => {
-    hydratedDraft.current = false;
+    if (seconds !== 0 || timeUpShownRef.current || submitting) return;
+    timeUpShownRef.current = true;
+    setConfirmOpen(true);
+  }, [seconds, submitting]);
+
+  async function submit() {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setConfirmOpen(false);
+    setFailure(null);
+    setSubmitting(true);
+
+    // Stored before the request, and reused on every retry, so the server never grades twice.
+    const attemptId = (attemptIdRef.current ??= generateAttemptId());
+    persist();
+    const sent = textRef.current;
+
     try {
-      const raw = localStorage.getItem(`jurisforge:${sessionId}`);
-      if (raw) {
-        const draft = JSON.parse(raw);
-        const restoredAnswer = String(draft.answer ?? "");
-        setAnswer(restoredAnswer);
-        setScratchpad(String(draft.scratchpad ?? ""));
-        setHighlights(Array.isArray(draft.highlights) ? draft.highlights : []);
-        if (editorRef.current) {
-          editorRef.current.innerText = restoredAnswer;
-        }
-        setSavedAt("Restored draft");
-        setSaveState("saved");
-      } else if (editorRef.current) {
-        editorRef.current.innerText = "";
+      const response = await api.grade({
+        attemptId,
+        questionId: question.id,
+        question: buildClientQuestionPayload(question),
+        answer: sent.answer,
+        scratchpad: sent.scratchpad.slice(0, LIMITS.scratchpadChars),
+        highlights: sent.highlights.slice(0, LIMITS.highlights),
+        timeSpentSeconds: Math.min(6 * 3600, Math.max(1, initialSeconds - secondsRef.current)),
+        mode,
+      });
+      if (!isGradeResponse(response)) throw new Error("The reply carried no grade.");
+      // The account changed while we waited. The draft stays where it was.
+      if (useStudyStore.getState().activeUserId !== userId) return;
+
+      rememberQuestion(question);
+      saveAttempt(response.attempt);
+      setUsage(response.usage);
+
+      if (response.attempt.answer.trim() !== sent.answer.trim()) {
+        // An earlier try had already been graded. Keep the newer text as a new draft.
+        attemptIdRef.current = undefined;
+        persist();
+        setFailure({ kind: "earlier", attemptId: response.attempt.id });
+        return;
       }
-    } catch {
-      // Ignore malformed local draft
-    }
-    hydratedDraft.current = true;
-  }, [sessionId]);
 
-  useEffect(() => {
-    if (paused || confirmOpen || submitting) return;
-    const id = setInterval(() => setSeconds((s) => tickTime(s)), 1000);
-    return () => clearInterval(id);
-  }, [paused, confirmOpen, submitting]);
-
-  useEffect(() => {
-    if (seconds === 0 && !confirmOpen && !submitting) {
-      setConfirmOpen(true);
-      notify("Time is up — ready to submit for ALAC review", { tone: "info" });
-    }
-  }, [seconds, confirmOpen, submitting, notify]);
-
-  useEffect(() => {
-    if (!hydratedDraft.current) return;
-    setSaveState("saving");
-    const id = setTimeout(() => {
-      try {
-        localStorage.setItem(
-          `jurisforge:${sessionId}`,
-          JSON.stringify({ answer, scratchpad, highlights })
-        );
-        setSavedAt(
-          new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          })
-        );
-        setSaveState("saved");
-      } catch {
-        setSaveState("idle");
+      doneRef.current = true;
+      deleteExamDraft(userId, question.id);
+      if (mountedRef.current) router.push(`/review/${response.attempt.id}`);
+    } catch (cause) {
+      const next = gradeFailureFrom(cause);
+      // This id belongs to another account's attempt, so the next try needs a new one.
+      if (next.kind === "api" && next.error.code === "conflict") attemptIdRef.current = undefined;
+      persist();
+      setFailure(next);
+      if (next.kind === "api" && next.error.code === "quota_exceeded") openUpgrade(next.error);
+    } finally {
+      if (!doneRef.current) {
+        inFlightRef.current = false;
+        setSubmitting(false);
       }
-    }, 1200);
-    return () => clearTimeout(id);
-  }, [answer, scratchpad, highlights, sessionId]);
+    }
+  }
 
-  const wordCount = useMemo(
-    () => (answer.trim() ? answer.trim().split(/\s+/).length : 0),
-    [answer]
-  );
-
-  const alacChecklist = useMemo(() => {
-    const trimmed = answer.trim();
-    return [
-      {
-        label: "A · Categorical Answer",
-        done: /^(yes|no|it depends|partially|generally)\b/i.test(trimmed),
-      },
-      {
-        label: "L · Philippine Legal Basis",
-        done: /(article|art\.|section|sec\.|constitution|civil code|revised penal code|labor code|rules of court|cpra|doctrine)/i.test(
-          trimmed
-        ),
-      },
-      {
-        label: "A · Fact Application",
-        done: wordCount >= 45,
-      },
-      {
-        label: "C · Crisp Conclusion",
-        done: /(therefore|thus|hence|accordingly|in conclusion|consequently)/i.test(
-          trimmed
-        ),
-      },
-    ];
-  }, [answer, wordCount]);
+  const wordCount = useMemo(() => countWords(answer), [answer]);
+  const alacChecklist = useMemo(() => computeAlacChecklist(answer), [answer]);
+  const overLimit = answer.length > LIMITS.answerChars;
+  const warning = overLimit
+    ? `Your answer is longer than ${LIMITS.answerChars.toLocaleString()} characters. Shorten it before you submit.`
+    : !answer.trim()
+    ? "Your answer is blank. It will be scored 0."
+    : wordCount < SHORT_ANSWER_WORDS
+    ? `Your answer is very short (${wordCount} ${wordCount === 1 ? "word" : "words"}).`
+    : null;
 
   const refreshFormatStates = useCallback(() => {
     try {
@@ -361,15 +488,11 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
   function clearEditorDraft() {
     if (!answer.trim()) return;
     const backup = answer;
-    setAnswer("");
-    if (editorRef.current) editorRef.current.innerText = "";
+    replaceAnswer("");
     notify("Draft cleared", {
       tone: "info",
       actionLabel: "Undo",
-      onAction: () => {
-        setAnswer(backup);
-        if (editorRef.current) editorRef.current.innerText = backup;
-      },
+      onAction: () => replaceAnswer(backup),
     });
   }
 
@@ -381,8 +504,7 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     const next = answer.trim()
       ? `${answer.trim()}\n\n${scratchpad.trim()}`
       : scratchpad.trim();
-    setAnswer(next);
-    if (editorRef.current) editorRef.current.innerText = next;
+    replaceAnswer(next);
     setScratchOpen(false);
     notify("Outline appended to your essay draft");
   }
@@ -392,67 +514,16 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
     if (nextMode === "SC_BAR") {
       setPaused(false);
       setGuideOpen(false);
-      notify("Strict SC Bar Mode active — Examplify rules enforced", {
+      notify("Bar Mode is on. Codals are locked.", {
         tone: "info",
       });
     } else {
       setGuideOpen(true);
-      notify("Practice Mode active — ALAC checklist & Codals unlocked");
+      notify("Practice Mode is on. ALAC checklist and codals unlocked.");
     }
   }
 
-  function submitAttempt() {
-    setSubmitting(true);
-    const attemptId = `attempt-${Date.now()}`;
-    const attempt = {
-      id: attemptId,
-      questionId: question.id,
-      answer,
-      scratchpad,
-      highlights,
-      timeSpentSeconds: Math.max(1, initialSeconds - seconds),
-      mode,
-      createdAt: new Date().toISOString(),
-    };
-    saveAttempt(attempt);
-    try {
-      localStorage.setItem(
-        `jurisforge-attempt:${attemptId}`,
-        JSON.stringify(attempt)
-      );
-      localStorage.removeItem(`jurisforge:${sessionId}`);
-    } catch {
-      // Ignore storage errors
-    }
-    router.push(`/review/${attemptId}`);
-  }
-
-  const fullQuestionText = useMemo(
-    () => `${question.factPattern.trim()} ${question.questionPrompt.trim()}`,
-    [question.factPattern, question.questionPrompt]
-  );
-
-  const displayFacts = useMemo(() => {
-    let cursor = 0;
-    const nodes: React.ReactNode[] = [];
-    const sorted = [...highlights].sort((a, b) => a.start - b.start);
-    sorted.forEach((h, i) => {
-      const safeStart = Math.max(cursor, h.start);
-      const safeEnd = Math.min(fullQuestionText.length, h.end);
-      if (safeEnd <= safeStart) return;
-      const before = fullQuestionText.slice(cursor, safeStart);
-      if (before) nodes.push(before);
-      nodes.push(
-        <mark key={`${safeStart}-${i}`} className={`highlight-${h.color}`}>
-          {fullQuestionText.slice(safeStart, safeEnd)}
-        </mark>
-      );
-      cursor = safeEnd;
-    });
-    const tail = fullQuestionText.slice(cursor);
-    if (tail) nodes.push(tail);
-    return nodes;
-  }, [highlights, fullQuestionText]);
+  const fullQuestionText = useMemo(() => buildFullQuestionText(question), [question]);
 
   const timerStateClass =
     seconds < 60
@@ -528,7 +599,9 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
                 {focusMode ? " · FOCUS" : ""}
               </p>
               <p className="truncate font-mono-tabular text-xs font-semibold text-ink sm:text-sm">
-                Question {subjectIndex + 1} of {subjectQuestions.length}
+                {subjectQuestions.length > 1
+                  ? `Question ${subjectIndex + 1} of ${subjectQuestions.length}`
+                  : `Question ${question.questionNumber ?? 1}`}
               </p>
             </div>
           </div>
@@ -570,24 +643,13 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
           )}
 
           {/* Auto-save status indicator */}
-          <span
-            aria-live="polite"
-            className="hidden items-center gap-1.5 font-mono text-[11px] text-ink-muted xl:inline-flex"
-          >
+          <span className="hidden items-center gap-1.5 font-mono text-[11px] text-ink-muted xl:inline-flex">
             <span
               className={`h-1.5 w-1.5 rounded-[2px] ${
-                saveState === "saving"
-                  ? "bg-status-caution"
-                  : saveState === "saved"
-                  ? "bg-status-pass"
-                  : "bg-border-strong"
+                saveFailed ? "bg-status-alert" : "bg-status-pass"
               }`}
             />
-            {saveState === "saving"
-              ? "Saving..."
-              : savedAt === "Not saved yet" || savedAt === "Restored draft"
-              ? savedAt
-              : `Saved ${savedAt}`}
+            {saveLabel}
           </span>
 
           {/* Countdown Timer */}
@@ -627,7 +689,7 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
                 title={
                   mode === "SC_BAR"
                     ? "Codals locked in Bar Mode"
-                    : "Open Verified Philippine Codals"
+                    : "Open codals"
                 }
               >
                 {mode === "SC_BAR" ? <Lock size={12} /> : <BookText size={13} />}
@@ -670,12 +732,35 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
           <button
             type="button"
             onClick={() => setConfirmOpen(true)}
+            disabled={submitting}
             className="apple-btn-primary inline-flex h-9 items-center gap-1.5 px-3 text-xs font-semibold sm:h-8 sm:px-3.5"
           >
             <Send size={13} /> Submit
           </button>
         </div>
       </header>
+
+      <AccountUnavailableNotice className="shrink-0 px-3 pt-2 sm:px-6" />
+      {(failure || saveFailed) && (
+        <div className="max-h-[40dvh] shrink-0 space-y-2 overflow-y-auto px-3 pt-2 sm:px-6">
+          {saveFailed && (
+            <Notice title="Your draft could not be saved on this device">
+              Copy your answer somewhere safe before you leave this page.
+            </Notice>
+          )}
+          {failure && (
+            <ExamGradeFailure
+              failure={failure}
+              onRetry={() => void submit()}
+              onUpgrade={openUpgrade}
+              signInHref={`/login?next=${encodeURIComponent(
+                `/exam/${question.id}${mode === "LAW_SCHOOL" ? "?mode=LAW_SCHOOL" : ""}`
+              )}`}
+              onSignIn={() => saveAuthResumeDraft(question.id, snapshot())}
+            />
+          )}
+        </div>
+      )}
 
       {/* MOBILE / PORTRAIT TABLET (< 1024px) STICKY VIEW SWITCHER */}
       {isCompactViewport && (
@@ -708,16 +793,10 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
             </button>
           </div>
           <span
-            aria-label={saveState === "saving" ? "Saving draft" : "Draft saved"}
-            title={saveState === "saving" ? "Saving..." : savedAt}
-            className={`h-2 w-2 shrink-0 rounded-full ${
-              saveState === "saving"
-                ? "bg-status-caution"
-                : saveState === "saved"
-                ? "bg-status-pass"
-                : "bg-border-strong"
-            }`}
-          />
+            className={`shrink-0 text-[11px] ${saveFailed ? "text-status-alert" : "text-ink-muted"}`}
+          >
+            {saveFailed ? "Not saved" : "Saved"}
+          </span>
         </div>
       )}
 
@@ -1020,13 +1099,15 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
 
               {/* Judicial Fact Pattern Card — Single Paragraph, Blind Issue Spotting */}
               <div className="apple-card p-6 sm:p-8">
-                <p
-                  ref={factRef}
-                  style={{ fontSize: `${fontSize}px` }}
-                  className="serif whitespace-pre-wrap leading-[1.85] text-ink"
-                >
-                  {displayFacts}
-                </p>
+                <div className="mb-4">
+                  <ExamSourceLine question={question} />
+                </div>
+                <HighlightedFactPattern
+                  text={fullQuestionText}
+                  highlights={highlights}
+                  fontSize={fontSize}
+                  factRef={factRef}
+                />
 
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-3.5 text-[11px] text-ink-muted">
                   <span>
@@ -1188,32 +1269,26 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
 
             {/* Optional Practice Mode ALAC Live Checklist */}
             {mode === "LAW_SCHOOL" && guideOpen && !focusMode && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-border-default bg-canvas px-5 py-2">
-                {alacChecklist.map((item) => (
-                  <span
-                    key={item.label}
-                    className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-mono text-[11px] font-medium ${
-                      item.done
-                        ? "border-transparent bg-[var(--status-pass-bg)] text-status-pass"
-                        : "border-border-default bg-surface text-ink-muted"
-                    }`}
-                  >
-                    {item.done && <Check size={11} />}
-                    {item.label}
-                  </span>
-                ))}
-              </div>
+              <AlacChecklistBar items={alacChecklist} />
             )}
 
             {/* Writing Area */}
             <div
-              ref={editorRef}
-              contentEditable
+              ref={attachEditor}
+              contentEditable={!submitting}
               suppressContentEditableWarning
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Your answer"
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
-              onInput={(e) => setAnswer(e.currentTarget.innerText)}
+              onInput={(e) => setAnswer(readEditorPlainText(e.currentTarget))}
+              onPaste={(e) => {
+                const next = handlePlainTextPaste(e, editorRef.current);
+                if (next !== null) setAnswer(next);
+              }}
+              onDrop={(e) => e.preventDefault()}
               onKeyUp={refreshFormatStates}
               onMouseUp={refreshFormatStates}
               style={{ fontSize: `${fontSize}px` }}
@@ -1233,7 +1308,7 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
                 </kbd>{" "}
                 Scratchpad
               </span>
-              <span>Auto-saved locally</span>
+              <span aria-live="polite">{saveLabel}</span>
             </div>
           </div>
         </Panel>
@@ -1262,6 +1337,7 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
             <button
               type="button"
               onClick={() => setScratchOpen(false)}
+              aria-label="Close scratchpad"
               className="rounded-[4px] p-1 text-ink-muted hover:bg-subtle hover:text-ink"
             >
               <X size={15} />
@@ -1269,9 +1345,11 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
           </div>
           <textarea
             value={scratchpad}
+            aria-label="Issue scratchpad"
+            maxLength={LIMITS.scratchpadChars}
             onChange={(e) => setScratchpad(e.target.value)}
             placeholder="A: Yes/No&#10;L: Civil Code Art. ...&#10;A: Material facts ...&#10;C: Remedy ..."
-            className="h-56 w-full resize-none rounded-[6px] border border-border-default bg-canvas p-3 text-xs leading-relaxed text-ink outline-none focus:border-accent-legal"
+            className="h-56 w-full resize-none rounded-[6px] border border-border-default bg-canvas p-3 text-base leading-relaxed text-ink outline-none sm:text-xs focus:border-accent-legal"
           />
           <div className="mt-3 flex items-center justify-between gap-2">
             <button
@@ -1293,90 +1371,64 @@ export default function ExamRoom({ sessionId }: { sessionId: string }) {
         )}
       </AnimatePresence>
 
-      {/* SUBMISSION CONFIRMATION MODAL */}
-      <AnimatePresence>
-        {confirmOpen && (
-          <motion.div
-            variants={modalBackdrop}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            onClick={() => !submitting && setConfirmOpen(false)}
-            className="fixed inset-0 z-40 grid place-items-center bg-black/45 p-5 backdrop-blur-sm"
-          >
-            <motion.div
-              variants={modalSurface}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              onClick={(e) => e.stopPropagation()}
-              className="apple-card w-full max-w-md p-6 shadow-xl"
-            >
-            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              ALAC X-Ray Evaluation
-            </p>
-            <h2 className="serif mt-1.5 text-2xl font-medium text-ink">
-              Submit this essay?
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-              You have{" "}
-              <strong className="font-mono-tabular text-ink">
-                {formatTime(seconds)}
-              </strong>{" "}
-              remaining. Your response will be graded across all 4 ALAC pillars
-              with missed-fact detection and a rewrite studio.
-            </p>
-
-            <div className="mt-5 grid grid-cols-3 divide-x divide-border-default rounded-[6px] border border-border-default bg-canvas py-3 text-center">
-              <div>
-                <p className="font-mono-tabular text-base font-semibold text-ink">
-                  {wordCount}
-                </p>
-                <p className="text-[11px] text-ink-muted">words</p>
-              </div>
-              <div>
-                <p className="font-mono-tabular text-base font-semibold text-ink">
-                  {highlights.length}
-                </p>
-                <p className="text-[11px] text-ink-muted">highlights</p>
-              </div>
-              <div>
-                <p className="font-mono-tabular text-base font-semibold text-ink">
-                  {formatTime(Math.max(1, initialSeconds - seconds))}
-                </p>
-                <p className="text-[11px] text-ink-muted">elapsed</p>
-              </div>
+      {/* SUBMISSION CONFIRMATION */}
+      <Dialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={seconds === 0 ? "Time is up" : "Submit for ALAC grading?"}
+        description={
+          seconds === 0
+            ? "Your text is kept. Submit it when you are ready."
+            : "Your answer is graded on the four ALAC pillars."
+        }
+      >
+        <dl className="grid grid-cols-3 divide-x divide-border-default rounded-[6px] border border-border-default bg-canvas py-3 text-center">
+          {[
+            { label: "words", value: wordCount },
+            { label: "time left", value: formatTime(seconds) },
+            { label: "highlights", value: highlights.length },
+          ].map((stat) => (
+            <div key={stat.label} className="flex flex-col-reverse">
+              <dt className="text-[11px] text-ink-muted">{stat.label}</dt>
+              <dd className="font-mono-tabular text-base font-semibold text-ink">{stat.value}</dd>
             </div>
+          ))}
+        </dl>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setConfirmOpen(false)}
-                className="h-8 rounded-[6px] border border-border-default px-3.5 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink"
-              >
-                Keep writing
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={submitAttempt}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-accent-primary px-4 text-xs font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60"
-              >
-                <Send size={12} />
-                {submitting ? "Submitting..." : "Grade Essay"}
-              </button>
-            </div>
-            </motion.div>
-          </motion.div>
+        {warning && (
+          <div className="mt-3">
+            <Notice tone="caution">{warning}</Notice>
+          </div>
         )}
-      </AnimatePresence>
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            data-autofocus
+            onClick={() => setConfirmOpen(false)}
+            className="apple-btn-secondary inline-flex min-h-[44px] items-center px-3.5 text-xs font-semibold sm:min-h-[34px]"
+          >
+            Keep writing
+          </button>
+          <button
+            type="button"
+            disabled={overLimit}
+            onClick={() => void submit()}
+            className="apple-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-xs font-semibold disabled:opacity-60 sm:min-h-[34px]"
+          >
+            <Send size={12} aria-hidden="true" /> Submit answer
+          </button>
+        </div>
+      </Dialog>
+
+      {submitting && <GradingLoadingPanel />}
 
       <CodalDrawer
         open={codalsOpen}
         onClose={() => setCodalsOpen(false)}
         initialSubjectId={question.spjiSubjectId}
         locked={mode === "SC_BAR"}
+        onUnlock={() => handleModeChange("LAW_SCHOOL")}
       />
     </main>
   );

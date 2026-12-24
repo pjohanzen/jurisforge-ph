@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@/types/exam";
 
-const CUTOFF = "June 30, 2025 SC Bar Cut-Off";
+const CUTOFF = "June 30, 2026 SC Bar Cut-Off";
 
 export const remedialEthicsExtraQuestions: ExamQuestion[] = [
   {
@@ -12,7 +12,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "UST QuAMTO Civil Procedure — Tijam v. Sibonghanoy & R.A. No. 11576",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Tijam v. Sibonghanoy & R.A. No. 11576",
     factPattern:
       "In 2013, Elena filed a complaint for collection of a sum of money amounting to ₱1,500,000, exclusive of interest, damages, and attorney's fees, against Arturo before the Regional Trial Court (RTC) of Quezon City. Instead of moving to dismiss, Arturo filed an Answer with a permissive counterclaim for ₱500,000, actively participated in pre-trial, cross-examined Elena's witnesses, and presented his own documentary and testimonial evidence over the course of twelve years of protracted litigation. In 2025, the RTC rendered judgment ordering Arturo to pay Elena the full principal amount plus legal interest and dismissing his counterclaim. Arturo appealed to the Court of Appeals and, for the very first time in his Appellant's Brief, moved to dismiss the entire case on the ground that the RTC never had authority over the ₱1,500,000 claim, which properly belonged to the Metropolitan Trial Court.",
     questionPrompt:
@@ -48,6 +50,8 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis: "2019 Amendments to the Rules of Civil Procedure — Rule 14, Sec. 6",
     factPattern:
       "Marisol filed a complaint for breach of contract and damages against Gabriel before the Regional Trial Court of Makati City. On a Tuesday afternoon, the court sheriff went to Gabriel's residence in Makati to serve the summons, but was informed by a household helper that Gabriel was out of town on a three-day business trip. Without returning on another day, the sheriff immediately handed the summons and complaint to Gabriel's 15-year-old nephew, Miguel, who was merely visiting the house for the afternoon, and noted in his return that Gabriel could not be served personally. When Gabriel failed to file an Answer, the RTC declared him in default and rendered judgment against him. Upon learning of the decision, Gabriel filed a petition to nullify the judgment on the ground that the RTC never acquired authority over his person.",
@@ -83,7 +87,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar Recurring Topic & QuAMTO — Rule 33, Sec. 1 vs. Rule 119, Sec. 23",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Rule 33, Sec. 1 vs. Rule 119, Sec. 23",
     factPattern:
       "In a civil action for recovery of ownership and damages filed by Clara against Victor before the Regional Trial Court of Cebu City, Clara presented her witnesses and rested her case. Believing that Clara's evidence failed to establish any title to the disputed lot, Victor filed a motion to dismiss on the ground of insufficiency of evidence without presenting any witness of his own. The RTC granted Victor's motion and dismissed Clara's complaint. On appeal, however, the Court of Appeals reversed the RTC, ruling that Clara had sufficiently proven her ownership by preponderance of evidence. Victor promptly filed a motion praying that the Court of Appeals remand the case to the RTC so he could present his defense evidence, arguing that he would otherwise be deprived of due process.",
     questionPrompt:
@@ -119,7 +125,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar Criminal Procedure & QuAMTO — Rule 113, Sec. 5; Veridiano v. People",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Rule 113, Sec. 5; Veridiano v. People",
     factPattern:
       "At 10:00 a.m. on Monday, an armed man robbed a pawnshop in Quezon City and fled with several pieces of jewelry. Two days later, acting solely on an unverified tip from a barangay tanod who had not witnessed the robbery, police officers barged into Marco's rented room without a warrant, arrested him while he was sound asleep, and opened his bedside drawer where they seized a luxury watch matching the pawnshop's inventory. Marco was charged with robbery before the Regional Trial Court. During arraignment, without filing any motion to quash or objecting to the manner of his arrest, Marco entered a plea of 'Not Guilty' and proceeded to pre-trial. During trial, Marco's counsel moved to dismiss the case for lack of jurisdiction over Marco's person and simultaneously objected to the admission of the watch in evidence.",
     questionPrompt:
@@ -155,6 +163,8 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis: "2019 Revised Rules on Evidence — Rule 130, Secs. 37 & 38",
     factPattern:
       "After sustaining three gunshot wounds to the chest in an alley in Davao City, Rafael was rushed to the hospital bleeding heavily and struggling to breathe. When his sister Elena arrived at the emergency room, Rafael gripped her hand and gasped, 'Ate, hindi na ako aabot, mamamatay na ako—si Dario ang bumaril sa akin dahil sa lupa.' Rafael expired twenty minutes later from massive internal hemorrhage. During Dario's trial for murder, the prosecution called Elena to the witness stand to recount Rafael's final statement identifying Dario as his assailant. Dario's counsel objected to Elena's testimony on the ground that she did not witness the shooting and that repeating Rafael's out-of-court statement deprived the defense of the right to cross-examine the declarant.",
@@ -190,7 +200,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar Special Writs & QuAMTO — A.M. No. 07-9-12-SC; Tapuz v. Del Rosario",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "A.M. No. 07-9-12-SC; Tapuz v. Del Rosario",
     factPattern:
       "Members of the Samahan ng mga Magsasaka occupying a five-hectare lot in Laguna received a final notice to vacate and demolish from the court sheriff enforcing a final ejectment judgment in favor of Vista Realty Corporation, a private developer. Claiming that armed private security guards hired by Vista Realty stationed themselves at the perimeter gate, blocked delivery of supplies, and threatened to dismantle their shanties, the farmers' association filed a petition for a writ of amparo before the Court of Appeals. In their petition, they alleged violations of their constitutional rights to life, liberty, and security, and prayed that the appellate court enjoin the demolition and recognize their right to remain in possession of the land.",
     questionPrompt: "Will the petition for a writ of amparo prosper? Explain.",
@@ -225,6 +237,8 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis: "CPRA (A.M. No. 22-09-01-SC), Canon III, Secs. 49–50 & Canon VI, Sec. 33(f)",
     factPattern:
       "Mateo engaged Atty. Soriano to process the transfer of an inherited parcel of land in Iloilo and entrusted him with ₱350,000 specifically to pay the capital gains tax and documentary stamp tax. Atty. Soriano deposited the ₱350,000 into his personal savings account where he also kept his own law office earnings. When his mother was unexpectedly hospitalized, Atty. Soriano withdrew ₱120,000 from that account to settle the hospital bills, intending to replace the amount once his other retainer fees were collected. Three months later, Mateo discovered that the taxes had never been paid and demanded an accounting and immediate return of his money. After Mateo filed an administrative complaint before the Integrated Bar of the Philippines, Atty. Soriano refunded the full ₱350,000 and argued that the complaint should be dismissed because Mateo suffered no ultimate financial loss.",
@@ -261,6 +275,8 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
     barBasis: "CPRA (A.M. No. 22-09-01-SC), Canon II, Secs. 19 & 36–44",
     factPattern:
       "While serving as defense counsel in a widely publicized syndicated estafa trial pending before the Regional Trial Court of Pasig City, Atty. Valerio hosted a ten-minute public livestream on his personal TikTok and Facebook accounts. During the broadcast, he held up copies of prosecution witnesses' judicial affidavits, declared that the presiding judge was 'obviously biased and beholden to the complainants,' called the pending prosecution 'a fabricated scam that any honest judge would throw out tomorrow,' and urged his thousands of followers to flood the court's official email and social media pages to demand his client's immediate acquittal. Ordered by the court to explain why he should not be disciplined, Atty. Valerio invoked his constitutional right to freedom of speech and contended that his remarks were posted on his personal accounts outside courtroom hours.",
@@ -297,7 +313,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar Legal Ethics & QuAMTO — 2004 Rules on Notarial Practice, Rule IV, Sec. 2(b) & CPRA",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "2004 Rules on Notarial Practice, Rule IV, Sec. 2(b) & CPRA",
     factPattern:
       "Hector brought a pre-signed Deed of Absolute Sale covering a conjugal condominium unit to his longtime friend, Atty. Mendoza, a commissioned notary public in Mandaluyong City. The deed bore the purported signatures of Hector and his wife, Clarissa, as sellers. Hector explained that Clarissa was currently working in Singapore and had signed the instrument before leaving, and handed Atty. Mendoza a photocopy of Clarissa's passport. Trusting his friend's assurance and believing he recognized Clarissa's signature from past dealings, Atty. Mendoza notarized the deed and certified in the acknowledgment that both spouses personally appeared before him. When Clarissa returned to the Philippines and discovered that her signature had been forged, she filed an administrative complaint against Atty. Mendoza, who pleaded good faith and honest reliance on a close friend.",
     questionPrompt:
@@ -333,7 +351,9 @@ export const remedialEthicsExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF,
-    barBasis: "PH Bar Judicial Ethics & QuAMTO — Rule 137, Sec. 1 & New Code of Judicial Conduct, Canon 3",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "Rule 137, Sec. 1 & New Code of Judicial Conduct, Canon 3",
     factPattern:
       "A civil action for annulment of title was raffled to Branch 42 of the Regional Trial Court of Bacolod City, presided over by Judge Victor Reyes. During the initial hearing, the defendant discovered that the plaintiff's lead counsel, Atty. Paolo Reyes, is Judge Reyes's first cousin. The defendant immediately filed a motion asking Judge Reyes to disqualify himself from hearing the case. Judge Reyes denied the motion in open court, stating that he and Atty. Paolo Reyes had not spoken socially in over three years, that he was fully capable of deciding the case objectively based solely on the evidence, and that stepping down from a case is purely a matter of judicial discretion.",
     questionPrompt: "Was Judge Reyes correct in denying the motion? Explain.",

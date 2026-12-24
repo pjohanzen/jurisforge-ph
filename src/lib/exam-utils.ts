@@ -1,4 +1,4 @@
-import type { AlacEvaluation, Highlight } from "@/types/exam";
+import type { AlacEvaluation, Highlight } from "@/lib/types/domain";
 
 export const addHighlight = (highlights: Highlight[], next: Highlight): Highlight[] => {
   if (next.end <= next.start) return highlights;
@@ -34,6 +34,13 @@ function matchesFact(answerLower: string, fact: string): boolean {
     "before",
     "based",
     "claims",
+    "have",
+    "their",
+    "about",
+    "which",
+    "where",
+    "when",
+    "then",
   ]);
   const tokens = factLower
     .replace(/[^a-z0-9\s]/g, " ")
@@ -44,10 +51,34 @@ function matchesFact(answerLower: string, fact: string): boolean {
   return hits >= Math.max(2, Math.ceil(tokens.length * 0.5));
 }
 
+function deriveFactsFromPattern(factPattern?: string): string[] {
+  if (!factPattern) return [];
+  const sentences = factPattern
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 20 && !s.endsWith("?"));
+
+  return sentences.slice(0, 5).map((sentence) =>
+    sentence.length > 140 ? `${sentence.slice(0, 137).trimEnd()}...` : sentence
+  );
+}
+
 export function getFallbackEvaluation(
   answer: string,
-  questionFacts: string[] = ["the material facts in the fact pattern"]
+  questionFacts: string[] = [],
+  factPattern?: string
 ): AlacEvaluation {
+  const effectiveFacts =
+    questionFacts.length > 0
+      ? questionFacts
+      : deriveFactsFromPattern(factPattern);
+  const trackedFacts =
+    effectiveFacts.length > 0
+      ? effectiveFacts
+      : ["the material facts stated in the problem"];
+
   const trimmed = answer.trim();
   const lower = trimmed.toLowerCase();
   const words = trimmed ? trimmed.split(/\s+/).length : 0;
@@ -66,9 +97,9 @@ export function getFallbackEvaluation(
     );
 
   const spotted = trimmed
-    ? questionFacts.filter((fact) => matchesFact(lower, fact))
+    ? trackedFacts.filter((fact) => matchesFact(lower, fact))
     : [];
-  const missed = questionFacts.filter((fact) => !spotted.includes(fact));
+  const missed = trackedFacts.filter((fact) => !spotted.includes(fact));
 
   const hasConclusionMarker =
     /(therefore|thus|hence|accordingly|in conclusion|consequently|for these reasons)/i.test(
@@ -83,7 +114,7 @@ export function getFallbackEvaluation(
       ? 2
       : 0;
 
-  const factRatio = questionFacts.length ? spotted.length / questionFacts.length : 0;
+  const factRatio = trackedFacts.length ? spotted.length / trackedFacts.length : 0;
   const applicationScore =
     factRatio >= 0.75
       ? 4
@@ -114,23 +145,58 @@ export function getFallbackEvaluation(
     feedback,
   });
 
+  const suggestions: string[] = [];
+  if (!hasPosition) {
+    suggestions.push(
+      "Open your first sentence with a clear categorical position (Yes or No) directly answering the call of the question."
+    );
+  }
+  if (legalScore < 3) {
+    suggestions.push(
+      "State the exact Philippine codal article, Rule of Court, or controlling Supreme Court doctrine along with its requisites."
+    );
+  }
+  if (missed.length > 0) {
+    suggestions.push(
+      `Apply the governing rule explicitly to these unaddressed facts: ${missed
+        .slice(0, 2)
+        .join("; ")}.`
+    );
+  }
+  if (conclusionScore < 1) {
+    suggestions.push(
+      "End with a concise one-sentence conclusion (for example, 'Hence, ...') stating the exact legal consequence or remedy."
+    );
+  }
+
+  const improved = trimmed
+    ? suggestions.length > 0
+      ? `${trimmed}\n\nStructural suggestions:\n${suggestions
+          .map((item) => `- ${item}`)
+          .join("\n")}`
+      : `${trimmed}\n\nStructural check: all four ALAC sections are present. Verify your statutory elements and legal conclusion against the governing law.`
+    : `ALAC structural outline:\n${suggestions
+        .map((item) => `- ${item}`)
+        .join("\n")}`;
+
   return {
     total_score: total,
+    source: "local_check",
     categorical_answer: pillar(
       categoricalScore,
       2,
       hasPosition
         ? "Your opening takes a clear, decisive position up front."
-        : "Begin your first sentence with an unequivocal 'Yes.' or 'No.' directly answering the call of the question."
+        : "Begin your first sentence with a direct position answering the call of the question."
     ),
     legal_basis: {
       ...pillar(
         legalScore,
         3,
         legalScore === 3
-          ? "Strong statutory anchoring with specific Philippine legal citations."
+          ? "Specific Philippine statutory or doctrinal references are present."
           : legalScore === 2
-          ? "A legal authority is signposted; state the exact codal provision or controlling doctrine and its elements."
+          ? "A legal authority is referenced; state the exact codal provision or controlling doctrine and its elements."
           : "State the governing Philippine statutory provision, constitutional clause, or Supreme Court doctrine."
       ),
       cited_correctly: uniqueCitations.length
@@ -141,14 +207,14 @@ export function getFallbackEvaluation(
       missing_or_inaccurate:
         legalScore >= 3
           ? []
-          : ["Cite the specific codal article/section and its required elements"],
+          : ["Cite the specific codal article or section and its required elements"],
     },
     application: {
       ...pillar(
         applicationScore,
         4,
         applicationScore >= 3
-          ? "Good fact-to-law integration across the key fact pattern details."
+          ? "Good fact-to-law coverage across the key details in the problem."
           : applicationScore >= 2
           ? "You connected part of the rule to the facts, but left key material facts unaddressed."
           : "Map each element of the controlling rule explicitly to the material facts in the prompt."
@@ -160,19 +226,13 @@ export function getFallbackEvaluation(
       conclusionScore,
       1,
       conclusionScore === 1
-        ? "Your response closes consistently with your opening position."
-        : "End with a crisp, one-sentence conclusion (e.g., 'Hence, ...') stating the exact legal consequence or remedy."
+        ? "Your response closes with a concluding statement."
+        : "End with a crisp, one-sentence conclusion (for example, 'Hence, ...') stating the exact legal consequence or remedy."
     ),
     bar_examiner_overall_note:
       total >= 8
-        ? "Bar-ready ALAC discipline. Keep tightening precision on statutory elements and remedies. (Local instant evaluator — add GEMINI_API_KEY in .env.local for live Gemini 2.5 Flash grading.)"
-        : "Tighten the bridge between the statutory elements and the missed material facts below. (Local instant evaluator — add GEMINI_API_KEY in .env.local for live Gemini 2.5 Flash grading.)",
-    improved_version_preserving_voice: hasPosition
-      ? `${trimmed}\n\nApplying the controlling Philippine doctrine to the material facts—particularly ${
-          missed[0] ?? questionFacts[0]
-        }—every requisite must be weighed against the parties' actual conduct. Hence, the stated position stands and dictates the proper legal remedy.`
-      : `No. Under the controlling Philippine statutory rule and jurisprudence, each requisite must be evaluated against the material facts, including ${questionFacts
-          .slice(0, 2)
-          .join(" and ")}. Applying the rule here, the claim cannot be sustained as framed. Hence, relief must follow the remedy strictly authorized by law.`,
+        ? "Local demo structural check: all four ALAC parts are present. This checks essay structure only, not doctrinal accuracy."
+        : "Local demo structural check: tighten the bridge between the legal rule and the unaddressed material facts below. This checks essay structure only, not doctrinal accuracy.",
+    improved_version_preserving_voice: improved,
   };
 }

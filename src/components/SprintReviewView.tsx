@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -16,46 +15,32 @@ import {
   Flag,
   Gavel,
   History,
-  Layers,
   LayoutDashboard,
   Scale,
 } from "lucide-react";
+import { useAppFeedback } from "@/components/AppShell";
+import { emptySprintItem, loadSprintDraft } from "@/components/exam/SprintDraftStorage";
+import { countWords } from "@/components/exam/exam-helpers";
+import { buildSprintReport } from "@/components/exam/SprintGrading";
+import {
+  SprintUnavailable,
+  useSprintSession,
+  type ReadySprint,
+} from "@/components/exam/SprintSessionSource";
 import { CodalCat } from "@/components/mascot/CodalCat";
 import { useMascot } from "@/components/mascot/MascotProvider";
+import { AccountUnavailableNotice } from "@/components/session/AccountUnavailableNotice";
+import { MiniMockQuotaDialog, useSessionLauncher } from "@/components/study/SessionLauncher";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { formatTime, getFallbackEvaluation } from "@/lib/exam-utils";
-import {
-  fadeUpItem,
-  springs,
-  staggerContainer,
-  subtleLift,
-  tapScale,
-} from "@/lib/motion";
+import { Notice } from "@/components/ui/Notice";
+import { formatTime } from "@/lib/exam-utils";
+import { fadeUpItem, springs, staggerContainer, subtleLift, tapScale } from "@/lib/motion";
 import { useStudyStore } from "@/lib/store";
-import {
-  getQuestion,
-  getSpjiMeta,
-  spjiBarSubjects,
-} from "@/lib/syllabus/ph-subjects";
-import type {
-  AlacEvaluation,
-  AlacStatus,
-  ExamAttempt,
-  ExamQuestion,
-  SpjiSubjectMeta,
-} from "@/types/exam";
+import { getSpjiMeta, spjiBarSubjects } from "@/lib/syllabus/ph-subjects";
+import type { AlacEvaluation, AlacStatus } from "@/lib/types/domain";
 
-interface QuestionReportItem {
-  index: number;
-  question: ExamQuestion;
-  spjiMeta: SpjiSubjectMeta;
-  attempt: ExamAttempt | undefined;
-  attemptId: string | undefined;
-  evaluation: AlacEvaluation;
-  answered: boolean;
-  flagged: boolean;
-  wordCount: number;
-}
+const mean = (values: number[]) =>
+  values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 
 function pillarBadgeStyle(status: AlacStatus): string {
   if (status === "PASS") {
@@ -78,7 +63,41 @@ function scoreBadgeStyle(scoreOutOfTen: number): string {
 }
 
 export default function SprintReviewView({ sprintId }: { sprintId: string }) {
-  const router = useRouter();
+  const userId = useStudyStore((s) => s.activeUserId);
+  const source = useSprintSession(sprintId);
+
+  if (source.state !== "ready") {
+    return <SprintUnavailable source={source} path={`/sprint/${sprintId}/review`} />;
+  }
+
+  const { sprint, questions } = source;
+  if (sprint.status !== "SUBMITTED") {
+    return (
+      <main className="grid min-h-[100dvh] place-items-center bg-canvas px-6 py-12 text-center text-ink">
+        <div className="max-w-md">
+          <h1 className="serif text-2xl font-semibold text-ink">{sprint.title}</h1>
+          <p className="mt-2 text-sm leading-6 text-ink-secondary">
+            This booklet has not been submitted yet. You have{" "}
+            <strong className="font-mono-tabular text-ink">{formatTime(sprint.remainingSeconds)}</strong>{" "}
+            remaining.
+          </p>
+          <Link
+            href={`/sprint/${sprint.id}`}
+            className="apple-btn-primary mt-6 inline-flex min-h-[44px] items-center gap-2 px-5 text-sm font-semibold"
+          >
+            Resume booklet <ArrowRight size={15} />
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <ReportCard key={`${userId ?? "local"}:${sprint.id}`} sprint={sprint} questions={questions} userId={userId} />
+  );
+}
+
+function ReportCard({ sprint, questions, userId }: ReadySprint & { userId: string | null }) {
   const {
     setMascotState,
     setInlineVisible,
@@ -87,305 +106,85 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
     hydrated: mascotHydrated,
   } = useMascot();
   const showCat = !mascotHydrated || showCompanion;
+  const { notify } = useAppFeedback();
+  const attempts = useStudyStore((s) => s.attempts);
+  const launcher = useSessionLauncher();
+  // Writing this device holds that the account never received.
+  const [deviceCopy] = useState(() => loadSprintDraft(userId, sprint.id));
 
   useEffect(() => {
     setInlineVisible("sprint-review-inline", showCat);
     return () => setInlineVisible("sprint-review-inline", false);
   }, [showCat, setInlineVisible]);
 
-  const hasHydrated = useStudyStore((s) => s.hasHydrated);
-  const sprint = useStudyStore((s) =>
-    s.sprints.find((item) => item.id === sprintId)
+  const report = useMemo(
+    () => sprint.report ?? buildSprintReport(sprint.id, questions, sprint.drafts, attempts),
+    [sprint, questions, attempts]
   );
-  const attempts = useStudyStore((s) => s.attempts);
-  const customQuestions = useStudyStore((s) => s.customQuestions);
-  const createSprintSession = useStudyStore((s) => s.createSprintSession);
 
-  const reportItems: QuestionReportItem[] = useMemo(() => {
-    if (!sprint) return [];
-
-    return sprint.questionIds.map((qid, index) => {
-      const question = getQuestion(qid, customQuestions);
-      const spjiMeta = getSpjiMeta(question.spjiSubjectId);
-      const draft = sprint.drafts[qid];
-
-      const linkedAttempt =
-        (draft?.attemptId
-          ? attempts.find((a) => a.id === draft.attemptId)
-          : undefined) ??
-        attempts.find((a) => a.sprintId === sprint.id && a.questionId === qid);
-
-      const answerText = linkedAttempt?.answer ?? draft?.answer ?? "";
-      const evaluation: AlacEvaluation =
-        linkedAttempt?.evaluation ??
-        getFallbackEvaluation(answerText, question.materialFacts);
-
-      const trimmed = answerText.trim();
-      const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
-
-      return {
-        index,
-        question,
-        spjiMeta,
-        attempt: linkedAttempt,
-        attemptId: linkedAttempt?.id ?? draft?.attemptId,
-        evaluation,
-        answered: trimmed.length > 0,
-        flagged: Boolean(draft?.flagged),
-        wordCount,
-      };
-    });
-  }, [sprint, customQuestions, attempts]);
-
-  const metrics = useMemo(() => {
-    if (reportItems.length === 0) {
-      return {
-        avgOutOfTen: 0,
-        avgPct: 0,
-        weightedGwa: 0,
-        totalMissedFacts: 0,
-        answeredCount: 0,
-        pillarAverages: {
-          cat: 0,
-          leg: 0,
-          app: 0,
-          con: 0,
-        },
-        spjiRows: spjiBarSubjects.map((meta) => ({
-          meta,
-          subjectPct: 0,
-          weightedContribution: 0,
-          hasData: false,
-        })),
-      };
-    }
-
-    const count = reportItems.length;
-    const avgOutOfTen = Number(
-      (
-        reportItems.reduce((sum, r) => sum + r.evaluation.total_score, 0) /
-        count
-      ).toFixed(1)
-    );
-    const avgPct = Number((avgOutOfTen * 10).toFixed(1));
-
-    const totalMissedFacts = reportItems.reduce(
-      (sum, r) => sum + r.evaluation.application.missed_material_facts.length,
-      0
-    );
-    const answeredCount = reportItems.filter((r) => r.answered).length;
-
-    const avgOf = (fn: (e: AlacEvaluation) => number) =>
-      Number(
-        (
-          reportItems.reduce((sum, r) => sum + fn(r.evaluation), 0) / count
-        ).toFixed(1)
-      );
-
-    const pillarAverages = {
-      cat: avgOf((e) => e.categorical_answer.score),
-      leg: avgOf((e) => e.legal_basis.score),
-      app: avgOf((e) => e.application.score),
-      con: avgOf((e) => e.conclusion.score),
-    };
-
-    // Official SPJI Bar GWA computation (15 / 20 / 20 / 10 / 10 / 25)
-    const spjiRows = spjiBarSubjects.map((meta) => {
-      const matching = reportItems.filter(
-        (item) => item.question.spjiSubjectId === meta.id
-      );
-      if (matching.length === 0) {
-        return {
-          meta,
-          subjectPct: 0,
-          weightedContribution: 0,
-          hasData: false,
-        };
-      }
-      const subjectAvgTen =
-        matching.reduce((sum, item) => sum + item.evaluation.total_score, 0) /
-        matching.length;
-      const subjectPct = Number((subjectAvgTen * 10).toFixed(1));
-      const weightedContribution = Number(
-        ((subjectPct * meta.weight) / 100).toFixed(2)
-      );
-      return {
-        meta,
-        subjectPct,
-        weightedContribution,
-        hasData: true,
-      };
-    });
-
-    const coveredWeight = spjiRows.reduce(
-      (sum, row) => sum + (row.hasData ? row.meta.weight : 0),
-      0
-    );
-    const rawWeightedSum = spjiRows.reduce(
-      (sum, row) => sum + (row.hasData ? row.weightedContribution : 0),
-      0
-    );
-    const weightedGwa =
-      coveredWeight > 0
-        ? Number(((rawWeightedSum / coveredWeight) * 100).toFixed(1))
-        : 0;
-
+  const reportItems = questions.map((question, index) => {
+    const entry = report.items.find((item) => item.questionId === question.id);
+    const draft = sprint.drafts[question.id] ?? emptySprintItem(question.id);
+    const scorePct = entry?.scorePct ?? null;
+    const attempt = scorePct === null ? undefined : attempts.find((a) => a.id === entry?.attemptId);
+    const unsent = deviceCopy?.unsynced.includes(question.id)
+      ? deviceCopy.drafts[question.id]?.answer
+      : undefined;
+    const answer = attempt?.answer ?? (draft.answer || unsent || "");
     return {
-      avgOutOfTen,
-      avgPct,
-      weightedGwa,
-      totalMissedFacts,
-      answeredCount,
-      pillarAverages,
-      spjiRows,
+      index,
+      question,
+      spjiMeta: getSpjiMeta(question.spjiSubjectId),
+      attempt,
+      attemptId: scorePct === null ? null : (entry?.attemptId ?? null),
+      scorePct,
+      evaluation: attempt?.evaluation,
+      answer,
+      flagged: draft.flagged,
+      wordCount: countWords(answer),
     };
-  }, [reportItems]);
+  });
 
-  const sprintSubmitted = sprint?.status === "SUBMITTED";
-  const sprintHeadlinePct =
-    sprint?.kind === "MOCK_BAR_6" ? metrics.weightedGwa : metrics.avgPct;
+  const scores = reportItems.flatMap((r) => (r.scorePct === null ? [] : [r.scorePct]));
+  const evaluations = reportItems.flatMap((r) => (r.evaluation ? [r.evaluation] : []));
+  const avgPct = mean(scores);
+  const pillarAverage = (pick: (e: AlacEvaluation) => number) => mean(evaluations.map(pick)) ?? 0;
+  const ungradedCount = reportItems.length - scores.length;
+  const answeredCount = reportItems.filter((r) => r.wordCount > 0).length;
+  const totalMissedFacts = evaluations.reduce(
+    (sum, e) => sum + e.application.missed_material_facts.length,
+    0
+  );
+  const spjiRows = spjiBarSubjects.map((meta) => {
+    const subjectPct = mean(
+      reportItems.flatMap((r) =>
+        r.question.spjiSubjectId === meta.id && r.scorePct !== null ? [r.scorePct] : []
+      )
+    );
+    return { meta, subjectPct };
+  });
+
+  const headlinePct = report.weightedPct;
+  const isPassing = headlinePct !== null && headlinePct >= report.passingLine;
+  const isMockBar = sprint.kind === "MOCK_BAR_6";
+  const elapsedSeconds = Math.max(0, sprint.totalTimeSeconds - sprint.remainingSeconds);
 
   useEffect(() => {
-    if (sprintSubmitted && sprintHeadlinePct >= 75) {
-      addEnergy(3, false);
-      setMascotState("passed", {
-        message: `Passing Bar GWA (${sprintHeadlinePct.toFixed(1)}%)! Strong work, Counsel.`,
-        durationMs: 4500,
-      });
-    }
-  }, [sprintSubmitted, sprintHeadlinePct, setMascotState, addEnergy]);
+    if (!isPassing) return;
+    addEnergy(3, false);
+    setMascotState("passed", {
+      message: `You passed this booklet at ${headlinePct!.toFixed(1)}%. Strong work, Counsel.`,
+      durationMs: 4500,
+    });
+  }, [isPassing, headlinePct, setMascotState, addEnergy]);
 
   function handleLaunchSprint(kind: "SPRINT_3" | "MOCK_BAR_6") {
-    const next = createSprintSession(kind);
-    router.push(`/sprint/${next.id}`);
+    if (launcher.isLaunching) {
+      notify("Your new session is starting", { tone: "info" });
+      return;
+    }
+    void launcher.launchSession(kind, { mode: sprint.mode });
   }
-
-  // 1. Hydration state
-  if (!hasHydrated) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 text-ink">
-        <div className="w-full max-w-md rounded-[6px] border border-border-default bg-surface p-8 text-center">
-          <div className="mx-auto grid h-11 w-11 place-items-center rounded-[6px] border border-border-default bg-subtle text-accent-legal">
-            <Scale size={20} className="animate-pulse" />
-          </div>
-          <h1 className="serif mt-5 text-xl font-semibold text-ink">
-            Loading Consolidated Report Card…
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">
-            Computing your SPJI weighted scores and ALAC breakdowns.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  // 2. Fallback when sprint not found
-  if (!sprint) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 py-12 text-ink">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={springs.smooth}
-          className="w-full max-w-lg rounded-[6px] border border-border-default bg-surface p-8 text-center sm:p-10"
-        >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-[6px] border border-border-default bg-subtle text-accent-legal">
-            <Layers size={22} />
-          </div>
-          <h1 className="serif mt-5 text-2xl font-semibold tracking-[-0.02em] text-ink">
-            Sprint Report Card Not Found
-          </h1>
-          <p className="mt-2.5 text-sm leading-6 text-ink-secondary">
-            We couldn&apos;t find this booklet in your local review history.
-            Start a new timed Bar Sprint or 6-Subject SPJI Mini Mock Bar below.
-          </p>
-
-          <div className="mt-7 grid gap-3 sm:grid-cols-2">
-            <motion.button
-              type="button"
-              whileHover={subtleLift}
-              whileTap={tapScale}
-              onClick={() => handleLaunchSprint("SPRINT_3")}
-              className="rounded-[6px] border border-border-default bg-surface px-5 py-2.5 text-xs font-medium text-ink transition hover:border-border-strong hover:bg-subtle"
-            >
-              Start 3-Question Sprint
-            </motion.button>
-            <motion.button
-              type="button"
-              whileHover={subtleLift}
-              whileTap={tapScale}
-              onClick={() => handleLaunchSprint("MOCK_BAR_6")}
-              className="rounded-[6px] bg-accent-primary px-5 py-2.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
-            >
-              Start 6-Subject Mock Bar
-            </motion.button>
-          </div>
-
-          <div className="mt-6 flex items-center justify-center gap-4 text-xs font-medium text-accent-legal">
-            <Link href="/" className="hover:underline">
-              Dashboard
-            </Link>
-            <span className="text-border-strong">•</span>
-            <Link href="/subjects" className="hover:underline">
-              Subjects
-            </Link>
-            <span className="text-border-strong">•</span>
-            <Link href="/history" className="hover:underline">
-              History
-            </Link>
-          </div>
-        </motion.div>
-      </main>
-    );
-  }
-
-  // 3. Safeguard if sprint is still in progress
-  if (sprint.status !== "SUBMITTED") {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 py-12 text-ink">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={springs.smooth}
-          className="w-full max-w-lg rounded-[6px] border border-border-default bg-surface p-8 text-center sm:p-10"
-        >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-[6px] border border-status-caution/30 bg-[var(--status-caution-bg)] text-status-caution">
-            <Clock3 size={22} />
-          </div>
-          <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-status-caution">
-            Booklet In Progress
-          </p>
-          <h1 className="serif mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink">
-            {sprint.title}
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-ink-secondary">
-            This booklet hasn&apos;t been submitted yet (
-            <strong className="font-mono-tabular text-ink">
-              {formatTime(sprint.remainingSeconds)}
-            </strong>{" "}
-            remaining). Return to the exam room to complete and submit your
-            answers.
-          </p>
-          <div className="mt-7 flex justify-center gap-3">
-            <Link
-              href={`/sprint/${sprint.id}`}
-              className="inline-flex items-center gap-2 rounded-[6px] bg-accent-primary px-6 py-2.5 text-sm font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
-            >
-              Resume Exam Booklet <ArrowRight size={15} />
-            </Link>
-          </div>
-        </motion.div>
-      </main>
-    );
-  }
-
-  const isMockBar = sprint.kind === "MOCK_BAR_6";
-  const headlinePct = isMockBar ? metrics.weightedGwa : metrics.avgPct;
-  const isPassing = headlinePct >= 75;
-  const elapsedSeconds = Math.max(
-    1,
-    sprint.totalTimeSeconds - sprint.remainingSeconds
-  );
 
   return (
     <main className="min-h-screen bg-canvas text-ink">
@@ -440,6 +239,23 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
         animate="visible"
         className="mx-auto max-w-[1220px] px-5 py-9 sm:px-8"
       >
+        <AccountUnavailableNotice className="mb-4" />
+        {evaluations.some((e) => e.source === "local_check") && (
+          <div className="mb-4">
+            <Notice tone="caution">
+              Demo check only. This looks at structure, not legal correctness.
+            </Notice>
+          </div>
+        )}
+        {ungradedCount > 0 && (
+          <div className="mb-4">
+            <Notice tone="info">
+              {ungradedCount} of {reportItems.length} {ungradedCount === 1 ? "answer was" : "answers were"} not
+              graded and {ungradedCount === 1 ? "is" : "are"} left out of every score below.
+            </Notice>
+          </div>
+        )}
+
         {/* HERO SUMMARY BANNER */}
         <motion.section
           variants={fadeUpItem}
@@ -455,23 +271,25 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                     : "Consolidated Bar Sprint Report"}
                 </span>
 
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider ${
-                    isPassing
-                      ? "border-status-pass/30 bg-[var(--status-pass-bg)] text-status-pass"
-                      : "border-status-alert/30 bg-[var(--status-alert-bg)] text-status-alert"
-                  }`}
-                >
-                  {isPassing ? (
-                    <>
-                      <CheckCircle2 size={12} /> PASSED (≥ 75%)
-                    </>
-                  ) : (
-                    <>
-                      <AlertTriangle size={12} /> NEEDS WORK (&lt; 75%)
-                    </>
-                  )}
-                </span>
+                {headlinePct !== null && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider ${
+                      isPassing
+                        ? "border-status-pass/30 bg-[var(--status-pass-bg)] text-status-pass"
+                        : "border-status-alert/30 bg-[var(--status-alert-bg)] text-status-alert"
+                    }`}
+                  >
+                    {isPassing ? (
+                      <>
+                        <CheckCircle2 size={12} /> PASSED (≥ 75%)
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={12} /> NEEDS WORK (&lt; 75%)
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
 
               <h1 className="serif mt-3 text-3xl font-semibold tracking-[-0.02em] text-ink sm:text-4xl">
@@ -480,7 +298,7 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
 
               <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-secondary">
                 <span>
-                  {metrics.answeredCount} of {reportItems.length} answered
+                  {answeredCount} of {reportItems.length} answered
                 </span>
                 <span className="text-border-strong">•</span>
                 <span className="font-mono-tabular">
@@ -512,37 +330,44 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                   }
                 />
               )}
-              {isMockBar && (
-                <div className="rounded-[6px] border border-border-default bg-canvas px-5 py-4 text-left sm:text-right">
-                  <div className="flex items-center gap-1.5 sm:justify-end">
-                    <Award size={13} className="text-accent-legal" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-legal">
-                      Weighted SPJI Bar GWA
-                    </span>
-                  </div>
-                  <p className="font-mono-tabular mt-1 text-4xl font-semibold tracking-[-0.03em] text-ink sm:text-5xl">
-                    {metrics.weightedGwa.toFixed(1)}
-                    <span className="text-xl font-normal text-ink-muted">%</span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                    Official 15/20/20/10/10/25 weights
-                  </p>
+              <div className="rounded-[6px] border border-border-default bg-canvas px-5 py-4 text-left sm:text-right">
+                <div className="flex items-center gap-1.5 sm:justify-end">
+                  <Award size={13} className="text-accent-legal" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-legal">
+                    {isMockBar ? "Weighted SPJI Bar GWA" : "Weighted score"}
+                  </span>
                 </div>
-              )}
+                <p className="font-mono-tabular mt-1 text-4xl font-semibold tracking-[-0.03em] text-ink sm:text-5xl">
+                  {headlinePct === null ? (
+                    <span className="text-2xl">Not graded</span>
+                  ) : (
+                    <>
+                      {headlinePct.toFixed(1)}
+                      <span className="text-xl font-normal text-ink-muted">%</span>
+                    </>
+                  )}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                  Covers {report.coveredWeight} of 100 weight points · passing is {report.passingLine}%
+                </p>
+              </div>
 
               <div className="rounded-[6px] border border-border-default bg-canvas px-5 py-4 text-left sm:text-right">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  Session Average
+                  Session average
                 </span>
                 <p className="font-mono-tabular mt-1 text-4xl font-semibold tracking-[-0.03em] text-ink sm:text-5xl">
-                  {metrics.avgOutOfTen.toFixed(1)}
-                  <span className="text-lg font-normal text-ink-muted">
-                    {" "}
-                    / 10
-                  </span>
+                  {avgPct === null ? (
+                    <span className="text-2xl">Not graded</span>
+                  ) : (
+                    <>
+                      {(avgPct / 10).toFixed(1)}
+                      <span className="text-lg font-normal text-ink-muted"> / 10</span>
+                    </>
+                  )}
                 </p>
                 <p className="font-mono-tabular mt-0.5 text-xs font-medium text-ink-secondary">
-                  {metrics.avgPct.toFixed(1)}% raw average
+                  {scores.length} of {reportItems.length} answers graded
                 </p>
               </div>
             </div>
@@ -551,7 +376,7 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
           {/* 6-Subject SPJI Weight Breakdown Ribbon (for MOCK_BAR_6) */}
           {isMockBar && (
             <div className="mt-7 grid gap-2.5 border-t border-border-default pt-6 sm:grid-cols-2 lg:grid-cols-6">
-              {metrics.spjiRows.map((row) => (
+              {spjiRows.map((row) => (
                 <div
                   key={row.meta.id}
                   className="rounded-[6px] border border-border-default bg-canvas px-3.5 py-3"
@@ -569,21 +394,18 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                   </div>
                   <div className="mt-2 flex items-baseline justify-between">
                     <span className="font-mono-tabular text-base font-semibold text-ink">
-                      {row.subjectPct.toFixed(0)}%
-                    </span>
-                    <span className="font-mono-tabular text-[11px] font-medium text-ink-muted">
-                      +{row.weightedContribution.toFixed(1)} pts
+                      {row.subjectPct === null ? "Not graded" : `${row.subjectPct.toFixed(0)}%`}
                     </span>
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-[4px] bg-subtle">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(100, row.subjectPct)}%` }}
+                      animate={{ width: `${row.subjectPct ?? 0}%` }}
                       transition={springs.gentle}
                       className={`h-full rounded-[4px] ${
-                        row.subjectPct >= 75
+                        (row.subjectPct ?? 0) >= 75
                           ? "bg-status-pass"
-                          : row.subjectPct < 60
+                          : (row.subjectPct ?? 0) < 60
                           ? "bg-status-alert"
                           : "bg-ink-secondary"
                       }`}
@@ -596,6 +418,7 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
         </motion.section>
 
         {/* AGGREGATE 4-PILLAR ALAC SNAPSHOT */}
+        {evaluations.length > 0 && (
         <motion.section
           variants={fadeUpItem}
           className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
@@ -603,22 +426,22 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
           {[
             {
               label: "A · Categorical Answer",
-              score: metrics.pillarAverages.cat,
+              score: pillarAverage((e) => e.categorical_answer.score),
               max: 2,
             },
             {
               label: "L · Legal Basis",
-              score: metrics.pillarAverages.leg,
+              score: pillarAverage((e) => e.legal_basis.score),
               max: 3,
             },
             {
               label: "A · Fact Application",
-              score: metrics.pillarAverages.app,
+              score: pillarAverage((e) => e.application.score),
               max: 4,
             },
             {
               label: "C · Conclusion",
-              score: metrics.pillarAverages.con,
+              score: pillarAverage((e) => e.conclusion.score),
               max: 1,
             },
           ].map((pillar) => {
@@ -664,6 +487,7 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
             );
           })}
         </motion.section>
+        )}
 
         {/* PER-QUESTION BREAKDOWN GRID */}
         <motion.section variants={fadeUpItem} className="mt-8">
@@ -677,21 +501,21 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
               </h2>
             </div>
             <p className="text-xs font-medium text-ink-secondary">
-              {metrics.totalMissedFacts === 0
-                ? "All material facts spotted across the booklet."
-                : `${metrics.totalMissedFacts} material fact${
-                    metrics.totalMissedFacts === 1 ? "" : "s"
-                  } missed across all questions — open any card to rewrite & re-grade.`}
+              {evaluations.length === 0
+                ? ""
+                : totalMissedFacts === 0
+                ? "No missed material facts were recorded."
+                : `${totalMissedFacts} material fact${
+                    totalMissedFacts === 1 ? "" : "s"
+                  } missed. Open a card to rewrite and re-grade.`}
             </p>
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
             {reportItems.map((item) => {
-              const { evaluation, question, spjiMeta, attemptId } = item;
-              const missedCount =
-                evaluation.application.missed_material_facts.length;
-              const spottedCount = evaluation.application.spotted_facts.length;
-              const scorePct = Math.round(evaluation.total_score * 10);
+              const { evaluation, question, spjiMeta, attemptId, scorePct } = item;
+              const missedCount = evaluation?.application.missed_material_facts.length ?? 0;
+              const spottedCount = evaluation?.application.spotted_facts.length ?? 0;
 
               const miniPillars: {
                 code: string;
@@ -699,40 +523,18 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                 score: number;
                 max: number;
                 status: AlacStatus;
-              }[] = [
-                {
-                  code: "A",
-                  title: "Answer",
-                  score: evaluation.categorical_answer.score,
-                  max: 2,
-                  status: evaluation.categorical_answer.status,
-                },
-                {
-                  code: "L",
-                  title: "Law",
-                  score: evaluation.legal_basis.score,
-                  max: 3,
-                  status: evaluation.legal_basis.status,
-                },
-                {
-                  code: "A",
-                  title: "Application",
-                  score: evaluation.application.score,
-                  max: 4,
-                  status: evaluation.application.status,
-                },
-                {
-                  code: "C",
-                  title: "Conclusion",
-                  score: evaluation.conclusion.score,
-                  max: 1,
-                  status: evaluation.conclusion.status,
-                },
-              ];
+              }[] = evaluation
+                ? [
+                    { code: "A", title: "Answer", max: 2, ...evaluation.categorical_answer },
+                    { code: "L", title: "Law", max: 3, ...evaluation.legal_basis },
+                    { code: "A", title: "Application", max: 4, ...evaluation.application },
+                    { code: "C", title: "Conclusion", max: 1, ...evaluation.conclusion },
+                  ]
+                : [];
 
               return (
                 <motion.article
-                  key={`${question.id}-${item.index}`}
+                  key={question.id}
                   whileHover={subtleLift}
                   transition={springs.snappy}
                   className="flex flex-col justify-between rounded-[6px] border border-border-default bg-surface p-6"
@@ -746,9 +548,7 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                             Q{item.index + 1}
                           </span>
                           <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-border-default bg-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                            <span
-                              className={`h-2 w-2 rounded-[2px] ${spjiMeta.dot}`}
-                            />
+                            <span className={`h-2 w-2 rounded-[2px] ${spjiMeta.dot}`} />
                             {spjiMeta.shortTitle} · {spjiMeta.weight}%
                           </span>
                           {item.flagged && (
@@ -762,49 +562,54 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                           {question.topic}
                         </h3>
                         <p className="mt-1 line-clamp-2 text-xs leading-5 text-ink-secondary">
-                          {question.questionPrompt}
+                          {question.questionPrompt || question.factPattern}
                         </p>
+                        <p className="mt-1 font-mono text-[11px] text-ink-muted">{question.sourceLabel}</p>
                       </div>
 
-                      <div
-                        className={`font-mono-tabular shrink-0 rounded-[6px] px-3 py-2 text-right ${scoreBadgeStyle(
-                          evaluation.total_score
-                        )}`}
-                      >
-                        <p className="text-xl font-semibold leading-none">
-                          {evaluation.total_score.toFixed(1)}
-                          <span className="text-xs font-normal opacity-75">
-                            /10
-                          </span>
+                      {scorePct === null ? (
+                        <p className="shrink-0 rounded-[6px] border border-border-default bg-subtle px-3 py-2 text-xs font-semibold text-ink-secondary">
+                          Not graded
                         </p>
-                        <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider opacity-85">
-                          {scorePct}%
-                        </p>
-                      </div>
+                      ) : (
+                        <div
+                          className={`font-mono-tabular shrink-0 rounded-[6px] px-3 py-2 text-right ${scoreBadgeStyle(
+                            scorePct / 10
+                          )}`}
+                        >
+                          <p className="text-xl font-semibold leading-none">
+                            {(scorePct / 10).toFixed(1)}
+                            <span className="text-xs font-normal opacity-75">/10</span>
+                          </p>
+                          <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider opacity-85">
+                            {Math.round(scorePct)}%
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {/* 4-Pillar Mini Scores (A / L / A / C) */}
-                    <div className="mt-4 grid grid-cols-4 gap-2">
-                      {miniPillars.map((mp) => (
-                        <div
-                          key={`${mp.code}-${mp.title}`}
-                          className={`rounded-[4px] border px-2.5 py-2 text-center ${pillarBadgeStyle(
-                            mp.status
-                          )}`}
-                          title={`${mp.title}: ${mp.score}/${mp.max} (${mp.status})`}
-                        >
-                          <p className="text-[10px] font-semibold uppercase tracking-wider opacity-85">
-                            {mp.code} · {mp.title.slice(0, 3)}
-                          </p>
-                          <p className="font-mono-tabular mt-0.5 text-sm font-semibold">
-                            {mp.score}
-                            <span className="text-[11px] font-normal opacity-75">
-                              /{mp.max}
-                            </span>
-                          </p>
-                        </div>
-                      ))}
-                    </div>
+                    {evaluation && (
+                      <div className="mt-4 grid grid-cols-4 gap-2">
+                        {miniPillars.map((mp) => (
+                          <div
+                            key={mp.title}
+                            className={`rounded-[4px] border px-2.5 py-2 text-center ${pillarBadgeStyle(
+                              mp.status
+                            )}`}
+                            title={`${mp.title}: ${mp.score}/${mp.max}`}
+                          >
+                            <p className="text-[10px] font-semibold uppercase tracking-wider opacity-85">
+                              {mp.code} · {mp.title.slice(0, 3)}
+                            </p>
+                            <p className="font-mono-tabular mt-0.5 text-sm font-semibold">
+                              {mp.score}
+                              <span className="text-[11px] font-normal opacity-75">/{mp.max}</span>
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Missed Material Facts & Word Count Strip */}
                     <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
@@ -814,23 +619,29 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                           {missedCount} missed material fact
                           {missedCount === 1 ? "" : "s"}
                         </span>
-                      ) : (
+                      ) : spottedCount > 0 ? (
                         <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-status-pass/30 bg-[var(--status-pass-bg)] px-2.5 py-1 font-medium text-status-pass">
                           <CheckCircle2 size={13} />
                           All material facts spotted ({spottedCount})
                         </span>
-                      )}
+                      ) : null}
 
                       <span className="font-mono-tabular rounded-[4px] border border-border-default bg-subtle px-2.5 py-1 text-[11px] font-medium text-ink-secondary">
-                        {item.answered ? `${item.wordCount} words` : "Blank draft"}
+                        {item.wordCount ? `${item.wordCount} words` : "Blank answer"}
                       </span>
                     </div>
 
-                    {/* Concise Examiner Note */}
-                    <p className="mt-3.5 line-clamp-2 rounded-[6px] border border-border-default bg-canvas px-3.5 py-2.5 text-xs leading-5 text-ink-secondary">
-                      <strong className="font-semibold text-ink">Examiner: </strong>
-                      {evaluation.bar_examiner_overall_note}
-                    </p>
+                    {evaluation ? (
+                      <p className="mt-3.5 line-clamp-2 rounded-[6px] border border-border-default bg-canvas px-3.5 py-2.5 text-xs leading-5 text-ink-secondary">
+                        <strong className="font-semibold text-ink">Examiner: </strong>
+                        {evaluation.bar_examiner_overall_note}
+                      </p>
+                    ) : scorePct === null && item.answer ? (
+                      <details className="mt-3.5 text-xs leading-5 text-ink-secondary">
+                        <summary className="cursor-pointer font-semibold text-ink">Your answer</summary>
+                        <p className="serif mt-2 whitespace-pre-wrap text-sm">{item.answer}</p>
+                      </details>
+                    ) : null}
                   </div>
 
                   {/* Action Footer: Open Full ALAC X-Ray & Rewrite */}
@@ -842,17 +653,17 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
                     {attemptId ? (
                       <Link
                         href={`/review/${attemptId}`}
-                        className="inline-flex items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-2 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-2 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:min-h-0"
                       >
-                        Open Full ALAC X-Ray &amp; Rewrite
+                        Open ALAC X-Ray
                         <ArrowRight size={13} />
                       </Link>
                     ) : (
                       <Link
                         href={`/exam/${question.id}`}
-                        className="inline-flex items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-3.5 py-2 text-xs font-medium text-accent-legal transition hover:border-border-strong hover:bg-subtle"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-3.5 py-2 text-xs font-medium text-accent-legal transition hover:border-border-strong hover:bg-subtle sm:min-h-0"
                       >
-                        Practice Question <ArrowRight size={13} />
+                        Practice question <ArrowRight size={13} />
                       </Link>
                     )}
                   </div>
@@ -905,6 +716,24 @@ export default function SprintReviewView({ sprintId }: { sprintId: string }) {
             </motion.button>
           </div>
         </motion.section>
+
+        {launcher.error && (
+          <div className="mt-4">
+            <Notice
+              onRetry={launcher.error.retryable ? launcher.retryLaunch : undefined}
+              retrying={launcher.isLaunching}
+            >
+              {launcher.error.message}
+            </Notice>
+          </div>
+        )}
+        <MiniMockQuotaDialog
+          pending={launcher.pendingMiniMock}
+          busy={launcher.isLaunching}
+          onConfirm={launcher.confirmMiniMock}
+          onCancel={launcher.cancelMiniMock}
+          onUpgrade={() => launcher.openUpgrade()}
+        />
 
         <div className="mt-6 flex items-center justify-center gap-4 text-xs font-medium text-ink-muted">
           <Link

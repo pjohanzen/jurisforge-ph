@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,24 +19,125 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useAppFeedback } from "@/components/AppShell";
+import { useUpgrade } from "@/components/billing/UpgradeProvider";
 import { CodalDrawer } from "@/components/CodalDrawer";
+import {
+  deleteRewriteDraft,
+  generateAttemptId,
+  loadRewriteDraft,
+  saveRewriteDraft,
+} from "@/components/exam/draft-storage";
+import { buildClientQuestionPayload, countWords } from "@/components/exam/exam-helpers";
+import {
+  ExamGradeFailure,
+  gradeFailureFrom,
+  isGradeResponse,
+  type ExamFailure,
+} from "@/components/exam/ExamGradeFailure";
+import {
+  rememberQuestion,
+  useExamQuestion,
+  useExamSiblings,
+} from "@/components/exam/ExamQuestionSource";
+import {
+  ExamLoadError,
+  ExamNotFound,
+  ExamSkeleton,
+  ExamSourceLine,
+} from "@/components/exam/ExamStatus";
+import { GradingLoadingPanel } from "@/components/exam/GradingLoadingPanel";
 import { CodalCat } from "@/components/mascot/CodalCat";
 import { useMascot } from "@/components/mascot/MascotProvider";
+import { useSession } from "@/components/session/SessionProvider";
 import { ThemeToggle } from "@/components/ThemeProvider";
-import { getFallbackEvaluation } from "@/lib/exam-utils";
+import { Notice } from "@/components/ui/Notice";
+import { ApiError, api } from "@/lib/api/client";
+import { LIMITS } from "@/lib/contracts/api";
 import { useStudyStore } from "@/lib/store";
-import { getQuestion, sampleQuestions } from "@/lib/syllabus/ph-subjects";
-import type { AlacEvaluation, ExamAttempt } from "@/types/exam";
+import type { ExamAttempt } from "@/lib/types/domain";
 
-const GRADING_STEPS = [
-  "Inspecting categorical opening...",
-  "Auditing Philippine statutory citations...",
-  "Mapping material facts to legal elements...",
-  "Preparing examiner diagnostic notes...",
-];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * In live mode an attempt can be missing only because the library has not arrived yet,
+ * so ask the server before saying it does not exist.
+ */
+function useServerAttempt(attemptId: string, wanted: boolean) {
+  const [result, setResult] = useState<{ id: string; error?: ApiError } | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    const userId = useStudyStore.getState().activeUserId;
+    setResult(null);
+    api.library().then(
+      (library) => {
+        const store = useStudyStore.getState();
+        if (cancelled || store.activeUserId !== userId) return;
+        const found = library.attempts.find((a) => a.id === attemptId);
+        if (found) {
+          const question = library.questions.find((q) => q.id === found.questionId);
+          if (question) rememberQuestion(question);
+          store.saveAttempt(found);
+        }
+        setResult({ id: attemptId });
+      },
+      (cause: unknown) => {
+        if (cancelled) return;
+        setResult({ id: attemptId, error: libraryLoadError(cause) });
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [attemptId, wanted, retryCount]);
+
+  return {
+    checked: result?.id === attemptId,
+    error: result?.id === attemptId ? result.error : undefined,
+    retry: () => setRetryCount((n) => n + 1),
+  };
+}
+
+const libraryLoadError = (cause: unknown) =>
+  cause instanceof ApiError
+    ? cause
+    : new ApiError({
+        code: "internal",
+        message: "We couldn't load your reviews.",
+        status: 0,
+        retryable: true,
+      });
 
 export default function ReviewView({ attemptId }: { attemptId: string }) {
+  const hasHydrated = useStudyStore((s) => s.hasHydrated);
+  const userId = useStudyStore((s) => s.activeUserId);
+  const attempt = useStudyStore((s) => s.attempts.find((a) => a.id === attemptId));
+  const { status, me } = useSession();
+  const isLive = me?.mode === "live" && Boolean(me.user);
+  const lookup = useServerAttempt(attemptId, hasHydrated && !attempt && isLive);
+
+  if (!hasHydrated) return <ExamSkeleton label="Loading your review" />;
+  if (!attempt) {
+    if (lookup.error) return <ExamLoadError error={lookup.error} onRetry={lookup.retry} />;
+    if (status === "loading" || (isLive && !lookup.checked)) {
+      return <ExamSkeleton label="Loading your review" />;
+    }
+    return (
+      <ExamNotFound title="We could not find that review" href="/history" action="Go to history">
+        It may have been deleted, or it belongs to another account or device.
+      </ExamNotFound>
+    );
+  }
+  return <ReviewReport key={`${userId ?? "local"}:${attempt.id}`} userId={userId} attempt={attempt} />;
+}
+
+function ReviewReport({ userId, attempt }: { userId: string | null; attempt: ExamAttempt }) {
+  const router = useRouter();
   const { notify } = useAppFeedback();
+  const { openUpgrade } = useUpgrade();
+  const { setUsage } = useSession();
   const {
     setMascotState,
     setInlineVisible,
@@ -44,230 +146,154 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
     hydrated: mascotHydrated,
   } = useMascot();
   const showCat = !mascotHydrated || showCompanion;
+  const saveAttempt = useStudyStore((s) => s.saveAttempt);
+  const toggleBookmark = useStudyStore((s) => s.toggleBookmark);
+  const parent = useStudyStore((s) =>
+    attempt.parentAttemptId
+      ? s.attempts.find((a) => a.id === attempt.parentAttemptId)
+      : undefined
+  );
+
+  const questionState = useExamQuestion(attempt.questionId);
+  const question = questionState.question;
+  const siblings = useExamSiblings(question);
+
+  const evaluation = attempt.evaluation;
+  const isDemoCheck = evaluation?.source === "local_check";
+  const passed = Boolean(evaluation && !isDemoCheck && evaluation.total_score >= 7.5);
+
+  const [draft] = useState(() => loadRewriteDraft(userId, attempt.id));
+  const [rewrite, setRewrite] = useState(draft?.text ?? attempt.answer);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [regrading, setRegrading] = useState(false);
+  const [failure, setFailure] = useState<ExamFailure | null>(null);
+  const [activeTab, setActiveTab] = useState<"rewrite" | "suggested" | "yours">("rewrite");
+  const [copied, setCopied] = useState(false);
+  const [codalsOpen, setCodalsOpen] = useState(false);
+  const attemptIdRef = useRef(draft?.attemptId);
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setInlineVisible("review-inline", showCat);
     return () => setInlineVisible("review-inline", false);
   }, [showCat, setInlineVisible]);
-  const getAttemptById = useStudyStore((s) => s.getAttemptById);
-  const saveAttempt = useStudyStore((s) => s.saveAttempt);
-  const updateAttempt = useStudyStore((s) => s.updateAttempt);
-  const toggleBookmark = useStudyStore((s) => s.toggleBookmark);
-  const resolveQuestion = useStudyStore((s) => s.resolveQuestion);
-  const liveAttempt = useStudyStore((s) =>
-    s.attempts.find((a) => a.id === attemptId)
-  );
-
-  const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
-  const [evaluation, setEvaluation] = useState<AlacEvaluation | null>(null);
-  const [previousScore, setPreviousScore] = useState<number | null>(null);
-  const [rewrite, setRewrite] = useState("");
-  const [grading, setGrading] = useState(false);
-  const [regrading, setRegrading] = useState(false);
-  const [loadingStage, setLoadingStage] = useState(0);
-  const [activeTab, setActiveTab] = useState<"rewrite" | "suggested" | "yours">(
-    "rewrite"
-  );
-  const [copied, setCopied] = useState(false);
-  const [codalsOpen, setCodalsOpen] = useState(false);
 
   useEffect(() => {
-    if (grading || regrading) {
-      setMascotState("analyzing", {
-        message: "Checking Categorical Answer, Legal Basis, and Application...",
-      });
-      return () => setMascotState(null);
-    }
-  }, [grading, regrading, setMascotState]);
+    if (!regrading) return;
+    setMascotState("analyzing", {
+      message: "Checking Categorical Answer, Legal Basis, and Application...",
+    });
+    return () => setMascotState(null);
+  }, [regrading, setMascotState]);
 
   useEffect(() => {
-    if (!grading && !regrading && evaluation && evaluation.total_score >= 7.5) {
-      addEnergy(3, false);
-      setMascotState("passed", {
-        message: `Bar-ready answer! ${evaluation.total_score.toFixed(1)} / 10.`,
-        durationMs: 4500,
-      });
-    }
-  }, [grading, regrading, evaluation, setMascotState, addEnergy]);
+    if (!passed || !evaluation) return;
+    addEnergy(3, false);
+    setMascotState("passed", {
+      message: `Bar-ready answer. ${evaluation.total_score.toFixed(1)} / 10.`,
+      durationMs: 4500,
+    });
+  }, [passed, evaluation, setMascotState, addEnergy]);
 
-  useEffect(() => {
-    if (!grading && !regrading) return;
-    const id = setInterval(
-      () => setLoadingStage((s) => (s + 1) % GRADING_STEPS.length),
-      900
-    );
-    return () => clearInterval(id);
-  }, [grading, regrading]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const resolved = getAttemptById(attemptId);
-    const target: ExamAttempt = resolved ?? {
-      id: attemptId,
-      questionId: getQuestion(attemptId.replace("demo-", "")).id,
-      answer:
-        "No. The constitutional protection applies because the denial targeted the message.",
-      scratchpad: "",
-      highlights: [],
-      timeSpentSeconds: 510,
-      createdAt: new Date().toISOString(),
-    };
-
-    setAttempt(target);
-    setRewrite(target.answer);
-    if (target.previousScore !== undefined) {
-      setPreviousScore(target.previousScore);
-    }
-
-    if (target.evaluation) {
-      setEvaluation(target.evaluation);
+  function keepRewrite(text: string) {
+    if (text === attempt.answer && !attemptIdRef.current) {
+      deleteRewriteDraft(userId, attempt.id);
+      setSaveFailed(false);
       return;
     }
+    const saved = saveRewriteDraft(userId, attempt.id, {
+      text,
+      attemptId: attemptIdRef.current,
+    });
+    setSaveFailed(!saved);
+  }
 
-    async function runInitialGrade() {
-      setGrading(true);
-      const q = resolveQuestion(target.questionId);
-      try {
-        const res = await fetch("/api/exam/grade", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            questionId: target.questionId,
-            answer: target.answer,
-            question: q,
-          }),
-        });
-        const result = (await res.json()) as AlacEvaluation;
-        if (cancelled) return;
-        setEvaluation(result);
-        const enriched = { ...target, evaluation: result };
-        setAttempt(enriched);
-        saveAttempt(enriched);
-      } catch {
-        if (cancelled) return;
-        const fallback = getFallbackEvaluation(target.answer, q.materialFacts);
-        setEvaluation(fallback);
-        const enriched = { ...target, evaluation: fallback };
-        setAttempt(enriched);
-        saveAttempt(enriched);
-      } finally {
-        if (!cancelled) setGrading(false);
-      }
-    }
+  function updateRewrite(text: string) {
+    setRewrite(text);
+    keepRewrite(text);
+  }
 
-    runInitialGrade();
-    return () => {
-      cancelled = true;
-    };
-  }, [attemptId, getAttemptById, resolveQuestion, saveAttempt]);
+  const rewriteWordCount = countWords(rewrite);
+  const overLimit = rewrite.length > LIMITS.answerChars;
 
-  const rewriteWordCount = useMemo(
-    () => (rewrite.trim() ? rewrite.trim().split(/\s+/).length : 0),
-    [rewrite]
-  );
-
+  /** Grades the rewrite as a new attempt. The one on screen is never changed. */
   async function handleRegrade() {
-    if (!attempt || !evaluation) return;
+    if (inFlightRef.current) return;
     if (!rewrite.trim()) {
       notify("Write a revised answer before re-grading", { tone: "info" });
       return;
     }
-    const prior = evaluation.total_score;
-    const q = resolveQuestion(attempt.questionId);
+    inFlightRef.current = true;
+    setFailure(null);
     setRegrading(true);
+
+    const newId = (attemptIdRef.current ??= generateAttemptId());
+    keepRewrite(rewrite);
+    const sent = rewrite;
+
     try {
-      const res = await fetch("/api/exam/grade", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          questionId: attempt.questionId,
-          answer: rewrite,
-          question: q,
-        }),
+      const response = await api.grade({
+        attemptId: newId,
+        questionId: attempt.questionId,
+        question: question && buildClientQuestionPayload(question),
+        answer: sent,
+        scratchpad: attempt.scratchpad.slice(0, LIMITS.scratchpadChars),
+        highlights: attempt.highlights.slice(0, LIMITS.highlights),
+        timeSpentSeconds: 0,
+        mode: attempt.mode ?? question?.mode ?? "SC_BAR",
+        parentAttemptId: UUID.test(attempt.id) ? attempt.id : undefined,
       });
-      const nextEval = (await res.json()) as AlacEvaluation;
-      setPreviousScore(prior);
-      setEvaluation(nextEval);
-      const updated: ExamAttempt = {
-        ...attempt,
-        answer: rewrite,
-        previousScore: prior,
-        evaluation: nextEval,
+      if (!isGradeResponse(response)) throw new Error("The reply carried no grade.");
+      if (useStudyStore.getState().activeUserId !== userId) return;
+
+      const child: ExamAttempt = {
+        ...response.attempt,
+        parentAttemptId: attempt.id,
+        previousScore: evaluation?.total_score,
       };
-      setAttempt(updated);
-      updateAttempt(attempt.id, {
-        answer: rewrite,
-        previousScore: prior,
-        evaluation: nextEval,
-      });
-      const diff = Number((nextEval.total_score - prior).toFixed(1));
-      notify(
-        diff > 0
-          ? `Score improved by +${diff.toFixed(1)} pts`
-          : diff === 0
-          ? "Rewrite graded — address missed material facts to raise your score"
-          : `Rewrite graded (${nextEval.total_score.toFixed(1)} / 10)`
-      );
-    } catch {
-      const fallback = getFallbackEvaluation(
-        rewrite,
-        getQuestion(attempt.questionId).materialFacts
-      );
-      setPreviousScore(prior);
-      setEvaluation(fallback);
-      updateAttempt(attempt.id, {
-        answer: rewrite,
-        previousScore: prior,
-        evaluation: fallback,
-      });
-      notify("Rewrite graded with local evaluator");
+      if (question) rememberQuestion(question);
+      saveAttempt(child);
+      setUsage(response.usage);
+
+      if (child.answer.trim() !== sent.trim()) {
+        attemptIdRef.current = undefined;
+        keepRewrite(sent);
+        setFailure({ kind: "earlier", attemptId: child.id });
+        return;
+      }
+
+      attemptIdRef.current = undefined;
+      deleteRewriteDraft(userId, attempt.id);
+      notify("Rewrite graded");
+      if (mountedRef.current) router.push(`/review/${child.id}`);
+    } catch (cause) {
+      const next = gradeFailureFrom(cause);
+      if (next.kind === "api" && next.error.code === "conflict") attemptIdRef.current = undefined;
+      keepRewrite(sent);
+      setFailure(next);
+      if (next.kind === "api" && next.error.code === "quota_exceeded") openUpgrade(next.error);
     } finally {
+      inFlightRef.current = false;
       setRegrading(false);
     }
   }
 
-  if (!attempt || grading || !evaluation) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 text-ink">
-        <div className="apple-card w-full max-w-md p-7 text-center">
-          <div className="flex justify-center">
-            {showCat ? (
-              <CodalCat
-                state="analyzing"
-                size={124}
-                sizeClassName="h-[88px] w-[88px] sm:h-[108px] sm:w-[108px] lg:h-[124px] lg:w-[124px]"
-                autoLateNight={false}
-              />
-            ) : (
-              <Scale size={24} className="text-accent-legal" />
-            )}
-          </div>
-          <h1 className="serif mt-3 text-xl font-medium text-ink">
-            Running ALAC Evaluation
-          </h1>
-          <p className="mt-1.5 text-xs text-ink-secondary">
-            {GRADING_STEPS[loadingStage]}
-          </p>
-          <div className="mt-5 h-1.5 overflow-hidden rounded-[4px] bg-subtle">
-            <div
-              className="h-full rounded-[4px] bg-ink-secondary transition-all duration-300"
-              style={{ width: `${Math.min(92, (loadingStage + 1) * 24)}%` }}
-            />
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (questionState.status === "loading") return <ExamSkeleton label="Loading your review" />;
 
-  const question = resolveQuestion(attempt.questionId);
-  const nextQuestion =
-    sampleQuestions[
-      (sampleQuestions.findIndex((q) => q.id === question.id) + 1) %
-        sampleQuestions.length
-    ];
-  const isBookmarked = liveAttempt?.bookmarked ?? attempt.bookmarked ?? false;
+  const position = siblings.findIndex((q) => q.id === attempt.questionId);
+  const nextQuestion = position >= 0 ? siblings[position + 1] : undefined;
+  const isBookmarked = attempt.bookmarked ?? false;
+  const previousScore = attempt.previousScore ?? parent?.evaluation?.total_score;
   const scoreDelta =
-    previousScore !== null
+    evaluation && previousScore !== undefined
       ? Number((evaluation.total_score - previousScore).toFixed(1))
       : null;
 
@@ -278,18 +304,33 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
     { label: "Conclusion", key: "conclusion" as const, max: 1 },
   ];
 
-  const comparisonText =
-    activeTab === "rewrite"
-      ? evaluation.improved_version_preserving_voice
-      : activeTab === "suggested"
-      ? question.suggestedAnswer
-      : attempt.answer;
+  const modelAnswer = question?.suggestedAnswer || evaluation?.model_answer;
+  const isAiModel = !question?.suggestedAnswer && Boolean(evaluation?.model_answer);
+  const tabs = [
+    {
+      id: "rewrite" as const,
+      label: "Examiner rewrite",
+      text: evaluation?.improved_version_preserving_voice,
+    },
+    {
+      id: "suggested" as const,
+      label: isAiModel ? "AI study answer" : "Suggested answer",
+      text: modelAnswer,
+    },
+    { id: "yours" as const, label: "Your draft", text: attempt.answer },
+  ].filter((tab) => tab.id === "yours" || tab.text);
+  const current = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const comparisonText = current.text ?? "";
 
   function copyComparison() {
-    navigator.clipboard?.writeText(comparisonText);
-    setCopied(true);
-    notify("Copied answer to clipboard");
-    setTimeout(() => setCopied(false), 1800);
+    navigator.clipboard?.writeText(comparisonText).then(
+      () => {
+        setCopied(true);
+        notify("Copied answer to clipboard");
+        setTimeout(() => setCopied(false), 1800);
+      },
+      () => notify("Unable to access clipboard in this browser", { tone: "info" })
+    );
   }
 
   return (
@@ -347,18 +388,20 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
             </button>
 
             <Link
-              href={`/exam/${question.id}`}
+              href={`/exam/${attempt.questionId}`}
               className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-2.5 text-xs font-medium text-ink-secondary transition hover:border-border-strong hover:text-ink"
             >
               <ArrowLeft size={12} /> Retake
             </Link>
 
-            <Link
-              href={`/exam/${nextQuestion.id}`}
-              className="hidden h-8 items-center gap-1.5 rounded-[6px] bg-accent-primary px-3 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover md:inline-flex"
-            >
-              Next: {nextQuestion.subject} <ArrowRight size={12} />
-            </Link>
+            {nextQuestion && (
+              <Link
+                href={`/exam/${nextQuestion.id}`}
+                className="hidden h-8 items-center gap-1.5 rounded-[6px] bg-accent-primary px-3 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover md:inline-flex"
+              >
+                Next question <ArrowRight size={12} />
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -368,26 +411,31 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
         <div className="mx-auto flex max-w-[1260px] flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-end sm:px-8">
           <div>
             <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              ALAC X-Ray · {question.subject}
+              ALAC X-Ray{question ? ` · ${question.subject}` : ""}
             </p>
             <h1 className="serif mt-1 text-2xl font-medium tracking-[-0.02em] text-ink sm:text-[28px]">
               Examiner&apos;s Diagnostic Report
             </h1>
             <p className="mt-1 text-xs text-ink-secondary">
-              {question.topic} · Submitted{" "}
+              {question ? `${question.topic} · ` : ""}Submitted{" "}
               {new Date(attempt.createdAt).toLocaleDateString()}
             </p>
+            {question && (
+              <div className="mt-2">
+                <ExamSourceLine question={question} />
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-4">
             {showCat && (
               <CodalCat
-                state={evaluation.total_score >= 7.5 ? "passed" : "analyzing"}
+                state={passed ? "passed" : "analyzing"}
                 size={96}
                 sizeClassName="h-[72px] w-[72px] sm:h-[88px] sm:w-[88px] lg:h-[96px] lg:w-[96px]"
                 autoLateNight={false}
                 ariaLabel={
-                  evaluation.total_score >= 7.5
+                  passed
                     ? "Codal Cat celebrating a passing Bar score"
                     : "Codal Cat coaching you to lift your ALAC score"
                 }
@@ -412,11 +460,13 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
                 )}
               </div>
               <p className="font-mono-tabular mt-0.5 text-4xl font-semibold tracking-[-0.04em] text-ink">
-                {evaluation.total_score.toFixed(1)}
-                <span className="text-base font-normal text-ink-muted">
-                  {" "}
-                  / 10
-                </span>
+                {evaluation ? evaluation.total_score.toFixed(1) : "Not graded"}
+                {evaluation && (
+                  <span className="text-base font-normal text-ink-muted">
+                    {" "}
+                    / 10
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -424,7 +474,29 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
       </section>
 
       <div className="mx-auto max-w-[1260px] space-y-6 px-4 pb-24 pt-6 sm:px-6 md:pb-10 md:pt-7 lg:px-8">
+        {isDemoCheck && (
+          <Notice tone="caution">
+            Demo check only. This looks at structure, not legal correctness.
+          </Notice>
+        )}
+        {!evaluation && (
+          <Notice tone="info">
+            This answer has not been graded. Your text is below. Grade it when you are ready.
+          </Notice>
+        )}
+        {questionState.status === "not_found" && (
+          <Notice tone="info">The question for this answer is no longer available.</Notice>
+        )}
+        {questionState.status === "error" && (
+          <Notice
+            onRetry={questionState.error.retryable ? questionState.retry : undefined}
+          >
+            {questionState.error.message}
+          </Notice>
+        )}
+
         {/* 4-PILLAR ALAC DIAGNOSTIC CARDS */}
+        {evaluation && (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {pillars.map((pillar) => {
             const item = evaluation[pillar.key];
@@ -500,8 +572,10 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
             );
           })}
         </section>
+        )}
 
         {/* MATERIAL FACTS + COMPARISON PANEL */}
+        {evaluation && (
         <section className="grid gap-6 lg:grid-cols-2">
           {/* Material Facts X-Ray */}
           <div className="apple-card p-6">
@@ -530,11 +604,15 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
                     </div>
                   </div>
                 ))
-              ) : (
+              ) : evaluation.application.spotted_facts.length > 0 ? (
                 <div className="flex items-center gap-2 rounded-[4px] bg-[var(--status-pass-bg)] p-3 text-xs font-medium text-status-pass">
                   <CheckCircle2 size={14} /> Every flagged material fact was
                   addressed.
                 </div>
+              ) : (
+                <p className="text-xs text-ink-secondary">
+                  No material facts were listed for this answer.
+                </p>
               )}
 
               {evaluation.application.spotted_facts.map((fact) => (
@@ -563,20 +641,15 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
                 <div className="apple-segmented inline-flex gap-0.5 text-xs">
-                  {(
-                    [
-                      { id: "rewrite", label: "Examiner Rewrite" },
-                      { id: "suggested", label: "Suggested UPLC" },
-                      { id: "yours", label: "Your Draft" },
-                    ] as const
-                  ).map((tab) => {
-                    const active = activeTab === tab.id;
+                  {tabs.map((tab) => {
+                    const active = current.id === tab.id;
                     return (
                       <button
                         key={tab.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-3 py-1 text-[11px] transition-all duration-200 ease-apple ${
+                        className={`min-h-[44px] px-3 py-1 text-[11px] transition-all duration-200 ease-apple sm:min-h-0 ${
                           active
                             ? "apple-segmented-thumb font-semibold"
                             : "rounded-[7px] font-medium text-ink-muted hover:text-ink"
@@ -598,30 +671,39 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
                 </button>
               </div>
 
+              {current.id === "suggested" && isAiModel && (
+                <p className="mt-4 text-[11px] font-medium text-ink-muted">
+                  AI study answer. Not an official Supreme Court answer.
+                </p>
+              )}
+
               <p className="serif mt-5 whitespace-pre-wrap text-[16px] leading-[1.85] text-ink">
                 {comparisonText}
               </p>
             </div>
 
             {/* Controlling Doctrines */}
-            <div className="mt-6 border-t border-border-default pt-4">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                <BookOpenCheck size={13} /> Controlling Doctrines
-              </p>
-              <div className="mt-2 space-y-1.5">
-                {question.controllingDoctrines.map((doc) => (
-                  <div
-                    key={doc.citation}
-                    className="rounded-[4px] border border-border-default bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-secondary"
-                  >
-                    <strong className="text-ink">{doc.citation}:</strong>{" "}
-                    {doc.summary}
-                  </div>
-                ))}
+            {question && question.controllingDoctrines.length > 0 && (
+              <div className="mt-6 border-t border-border-default pt-4">
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <BookOpenCheck size={13} /> Controlling Doctrines
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {question.controllingDoctrines.map((doc) => (
+                    <div
+                      key={doc.citation}
+                      className="rounded-[4px] border border-border-default bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-secondary"
+                    >
+                      <strong className="text-ink">{doc.citation}:</strong>{" "}
+                      {doc.summary}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </section>
+        )}
 
         {/* REWRITE & RE-GRADE STUDIO */}
         <section className="apple-card p-6">
@@ -631,8 +713,8 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
                 Rewrite &amp; Re-grade
               </h2>
               <p className="text-xs text-ink-secondary">
-                Integrate missed material facts and controlling statutory
-                articles, then re-evaluate your draft.
+                Add the missed facts and controlling articles. The new grade is
+                saved separately and this one stays as it is.
               </p>
             </div>
             <span className="font-mono-tabular text-xs text-ink-muted">
@@ -642,16 +724,42 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
 
           <textarea
             value={rewrite}
-            onChange={(e) => setRewrite(e.target.value)}
+            aria-label="Revised answer"
+            spellCheck={false}
+            readOnly={regrading}
+            onChange={(e) => updateRewrite(e.target.value)}
             className="serif mt-4 min-h-44 w-full resize-y rounded-[6px] border border-border-default bg-canvas p-4 text-[16px] leading-[1.8] text-ink outline-none focus:border-accent-legal"
             placeholder="Revise your ALAC answer here..."
           />
+
+          <div className="mt-3 space-y-2">
+            {overLimit && (
+              <Notice tone="caution">
+                Your answer is longer than {LIMITS.answerChars.toLocaleString()} characters.
+                Shorten it before you submit.
+              </Notice>
+            )}
+            {saveFailed && (
+              <Notice>
+                This rewrite could not be saved on this device. Copy it somewhere safe.
+              </Notice>
+            )}
+            {failure && (
+              <ExamGradeFailure
+                failure={failure}
+                onRetry={() => void handleRegrade()}
+                onUpgrade={openUpgrade}
+                onSignIn={() => keepRewrite(rewrite)}
+                signInHref={`/login?next=${encodeURIComponent(`/review/${attempt.id}`)}`}
+              />
+            )}
+          </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => {
-                setRewrite(attempt.answer);
+                updateRewrite(attempt.answer);
                 notify("Restored last graded draft", { tone: "info" });
               }}
               className="text-xs font-medium text-ink-muted hover:text-ink"
@@ -661,25 +769,27 @@ export default function ReviewView({ attemptId }: { attemptId: string }) {
 
             <button
               type="button"
-              disabled={regrading}
-              onClick={handleRegrade}
-              className="apple-btn-primary inline-flex h-9 items-center gap-2 px-4 text-xs font-semibold disabled:opacity-60"
+              disabled={regrading || overLimit}
+              onClick={() => void handleRegrade()}
+              className="apple-btn-primary inline-flex h-11 sm:h-9 items-center gap-2 px-4 text-xs font-semibold disabled:opacity-60"
             >
               <RotateCcw
                 size={13}
                 className={regrading ? "animate-spin" : ""}
               />
-              {regrading ? "Re-grading..." : "Re-grade Rewrite"}
+              {regrading ? "Re-grading…" : evaluation ? "Re-grade rewrite" : "Grade answer"}
               {!regrading && <ArrowRight size={13} />}
             </button>
           </div>
         </section>
       </div>
 
+      {regrading && <GradingLoadingPanel />}
+
       <CodalDrawer
         open={codalsOpen}
         onClose={() => setCodalsOpen(false)}
-        initialSubjectId={question.spjiSubjectId}
+        initialSubjectId={question?.spjiSubjectId ?? "all"}
         locked={false}
       />
     </main>
