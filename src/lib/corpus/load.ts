@@ -1,97 +1,117 @@
 import "server-only";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
-import { z } from "zod";
-import { SC_BAR_CUTOFF_LABEL } from "@/lib/syllabus/ph-subjects";
 import type { BarCorpusEntry, ExamQuestion } from "@/lib/types/domain";
 import { splitCall } from "./split-call";
 
-/** data/ is copied into the serverless bundle by `outputFileTracingIncludes` in next.config.ts. */
-const CORPUS_DIRS = ["sc-bar", "quamto"] as const;
+const CORPUS_SUBDIRS = ["sc-bar", "quamto"] as const;
 
-const entrySchema = z.object({
-  id: z.string().min(1),
-  sourceType: z.enum(["SC_BAR", "QUAMTO"]),
-  spjiSubjectId: z.enum(["political", "commercial-tax", "civil", "labor", "criminal", "remedial-ethics"]),
-  subject: z.string().min(1),
-  barYear: z.number().int().nullable(),
-  questionNumber: z.number().int().nullable(),
-  syllabusTopic: z.string().nullable(),
-  promptText: z.string().min(1),
-  sourceUrl: z.string().nullable(),
-  sourceLabel: z.string().min(1),
-  contentHash: z.string().length(64),
-});
+let cachedEntries: readonly BarCorpusEntry[] | null = null;
+let cachedById: ReadonlyMap<string, BarCorpusEntry> | null = null;
 
-const MINUTES_PER_ITEM = 12;
+function resolveCorpusRoot(): string {
+  return path.join(process.cwd(), "data", "bar-corpus");
+}
 
-let cache: { entries: BarCorpusEntry[]; byId: Map<string, BarCorpusEntry> } | null = null;
-let questionCache: Map<string, ExamQuestion> | null = null;
+function loadFromDisk(): {
+  entries: readonly BarCorpusEntry[];
+  byId: ReadonlyMap<string, BarCorpusEntry>;
+} {
+  const root = resolveCorpusRoot();
+  const collected: BarCorpusEntry[] = [];
 
-function load() {
-  if (cache) return cache;
-  const root = path.join(process.cwd(), "data", "bar-corpus");
-  const entries: BarCorpusEntry[] = [];
-  for (const dir of CORPUS_DIRS) {
-    const full = path.join(root, dir);
-    if (!existsSync(full)) continue;
-    for (const file of readdirSync(full).filter((f) => f.endsWith(".json")).sort()) {
-      entries.push(...z.array(entrySchema).parse(JSON.parse(readFileSync(path.join(full, file), "utf8"))));
+  for (const subdir of CORPUS_SUBDIRS) {
+    const dir = path.join(root, subdir);
+    if (!fs.existsSync(dir)) continue;
+
+    const files = fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith(".json"))
+      .sort((a, b) => a.localeCompare(b));
+
+    for (const file of files) {
+      const fullPath = path.join(dir, file);
+      const parsed: unknown = JSON.parse(fs.readFileSync(fullPath, "utf8"));
+      if (!Array.isArray(parsed)) continue;
+      for (const row of parsed as BarCorpusEntry[]) {
+        collected.push(row);
+      }
     }
   }
-  if (entries.length === 0) {
-    console.error(`[corpus] No Bar questions found in ${root}. Check outputFileTracingIncludes.`);
+
+  collected.sort((a, b) => a.id.localeCompare(b.id));
+
+  const byId = new Map<string, BarCorpusEntry>();
+  for (const entry of collected) {
+    byId.set(entry.id, entry);
   }
-  cache = { entries, byId: new Map(entries.map((entry) => [entry.id, entry])) };
-  return cache;
+
+  return { entries: collected, byId };
 }
 
-export function getCorpusEntries(): BarCorpusEntry[] {
-  return load().entries;
-}
-
-export function getCorpusEntry(id: string): BarCorpusEntry | undefined {
-  return load().byId.get(id);
-}
-
-/** Every corpus question, ready to show. Built once per process. */
-export function getCorpusQuestions(): ExamQuestion[] {
-  return [...questionsById().values()];
-}
-
-export function getCorpusQuestion(id: string): ExamQuestion | undefined {
-  return questionsById().get(id);
-}
-
-function questionsById(): Map<string, ExamQuestion> {
-  questionCache ??= new Map(load().entries.map((entry) => [entry.id, corpusEntryToQuestion(entry)]));
-  return questionCache;
+function ensureLoaded(): {
+  entries: readonly BarCorpusEntry[];
+  byId: ReadonlyMap<string, BarCorpusEntry>;
+} {
+  if (cachedEntries === null || cachedById === null) {
+    const loaded = loadFromDisk();
+    cachedEntries = loaded.entries;
+    cachedById = loaded.byId;
+  }
+  return { entries: cachedEntries, byId: cachedById };
 }
 
 /**
- * No suggested answer, doctrines or material facts are filled in: the Court publishes none, and
- * anything we added would look official.
+ * Returns every BarCorpusEntry stored under data/bar-corpus/{sc-bar,quamto}/*.json.
+ * Reads from disk once per server process and caches the result in memory.
  */
-export function corpusEntryToQuestion(entry: BarCorpusEntry): ExamQuestion {
+export function getCorpusEntries(): readonly BarCorpusEntry[] {
+  return ensureLoaded().entries;
+}
+
+/** Looks up a single BarCorpusEntry by its stable id (O(1) after initial load). */
+export function getCorpusEntryById(id: string): BarCorpusEntry | undefined {
+  return ensureLoaded().byId.get(id);
+}
+
+/**
+ * Converts a verbatim BarCorpusEntry into an ExamQuestion ready for the simulator UI.
+ * Never sets `suggestedAnswer` (the Supreme Court does not publish official answers).
+ */
+export function toExamQuestion(entry: BarCorpusEntry): ExamQuestion {
   const { factPattern, questionPrompt } = splitCall(entry.promptText);
-  return {
+  const cutOffLabel =
+    entry.barYear !== null
+      ? `Law as of the ${entry.barYear} Bar cut-off`
+      : "Law as of the Bar cut-off";
+
+  const question: ExamQuestion = {
     id: entry.id,
     spjiSubjectId: entry.spjiSubjectId,
     subject: entry.subject,
-    topic: entry.syllabusTopic ?? (entry.questionNumber ? `Question ${entry.questionNumber}` : entry.subject),
-    yearLevel: "Bar Review",
+    topic: entry.syllabusTopic ?? entry.subject,
+    yearLevel: "Bar",
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
-    cutOffLabel: SC_BAR_CUTOFF_LABEL,
+    cutOffLabel,
     sourceType: entry.sourceType,
     sourceLabel: entry.sourceLabel,
-    ...(entry.sourceUrl ? { sourceUrl: entry.sourceUrl } : {}),
-    ...(entry.barYear !== null ? { barYear: entry.barYear } : {}),
-    ...(entry.questionNumber !== null ? { questionNumber: entry.questionNumber } : {}),
     factPattern,
     questionPrompt,
     controllingDoctrines: [],
     materialFacts: [],
-    timeLimitSeconds: MINUTES_PER_ITEM * 60,
+    timeLimitSeconds: 720,
   };
+
+  if (entry.sourceUrl !== null) {
+    question.sourceUrl = entry.sourceUrl;
+  }
+  if (entry.barYear !== null) {
+    question.barYear = entry.barYear;
+  }
+  if (entry.questionNumber !== null) {
+    question.questionNumber = entry.questionNumber;
+  }
+
+  return question;
 }

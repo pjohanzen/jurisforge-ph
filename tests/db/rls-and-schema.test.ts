@@ -412,6 +412,15 @@ describe("002_production_schema: schema, triggers, grants, and RLS", () => {
 
     await expect(
       asUser(db, USER_A, () =>
+        db.query("update public.profiles set id = $1 where id = $2", [
+          USER_B,
+          USER_A,
+        ])
+      )
+    ).rejects.toThrow(/permission denied/i);
+
+    await expect(
+      asUser(db, USER_A, () =>
         db.query("update public.profiles set created_at = now() where id = $1", [
           USER_A,
         ])

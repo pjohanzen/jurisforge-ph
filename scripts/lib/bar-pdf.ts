@@ -415,9 +415,14 @@ export function parseBarPaperText(
         continue;
       }
 
+      const prevLine = currentPara[currentPara.length - 1] ?? "";
+      const prevEndedSentence = /[.?!:”"\])]$/.test(prevLine);
+      const prevIsSubListLine =
+        /^(?:\([a-z]\)|[a-z]\.)\s+/i.test(prevLine) &&
+        !/(?:,|;|;\s*and|;\s*or)$/i.test(prevLine);
       const startsSubItem =
-        /^\([a-z]\)\s+/i.test(line) ||
-        /^(?:Q|A):\s+/i.test(line);
+        /^(?:Q|A):\s+/i.test(line) ||
+        ((prevEndedSentence || prevIsSubListLine) && /^(?:\([a-z]\)|[a-z]\.)\s+/i.test(line));
 
       if ((precededByBlank || startsSubItem) && currentPara.length > 0) {
         paragraphs.push(currentPara);

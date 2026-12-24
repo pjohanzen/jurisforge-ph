@@ -68,7 +68,7 @@ export const QUICK_RECIT_POOL: QuickRecitItem[] = [
     answer: "NO",
     legalBasis: "Rule 113, Sec. 5(a) & Art. III, Sec. 2",
     explanation:
-      "An in flagrante delicto arrest requires an overt act showing the person has just committed, is actually committing, or is attempting an offense in the officer's presence. Reliable information or a bare tip alone is never sufficient without an overt act.",
+      "An in flagrante delicto arrest requires an overt act showing the person has committed, is actually committing, or is attempting to commit an offense in the officer's presence. Reliable information or a bare tip alone is never sufficient without an overt act.",
   },
   {
     id: "recit-political-legislative-inquiry",
@@ -90,7 +90,7 @@ export const QUICK_RECIT_POOL: QuickRecitItem[] = [
     answer: "YES",
     legalBasis: "Art. 4(2), Revised Penal Code",
     explanation:
-      "Under Art. 4(2) of the Revised Penal Code, performing an act that would be an offense against persons or property were it not for inherent impossibility of accomplishment constitutes an impossible crime. Shooting a person already dead is legal and physical impossibility, yet punishable for criminal intent.",
+      "Under Art. 4(2) of the Revised Penal Code, performing an act that would be an offense against persons or property were it not for inherent impossibility of accomplishment constitutes an impossible crime. Shooting a person already dead is an inherent (legal) impossibility under Art. 4(2), yet punishable for criminal intent.",
   },
   {
     id: "recit-criminal-self-defense",

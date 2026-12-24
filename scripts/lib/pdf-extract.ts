@@ -176,9 +176,13 @@ export async function extractPdfPagesVisual(
         const prev = renderedLines[i - 1];
         const dy = prev.y - cur.y;
         const isLargeVerticalGap = dy > medianGap * 1.42;
-        // Detect first-line paragraph indent even when vertical gap is normal
+        // Detect first-line paragraph indent (cur starts noticeably further right than prev,
+        // avoiding false breaks inside hanging-indented blocks like "(a) ...")
         const prevEndedSentence = /[.?!:”"\])]$/.test(prev.text);
-        const curIndented = cur.xMin - bodyLeftX >= 22 && cur.xMin < viewport.width * 0.45;
+        const curIndented =
+          cur.xMin - prev.xMin >= 18 &&
+          cur.xMin - bodyLeftX >= 18 &&
+          cur.xMin < viewport.width * 0.45;
         const prevNotIndentedHeader = !/^\d{1,2}\.$/.test(prev.text);
         const curNotItemOnly = !/^\d{1,2}\.$/.test(cur.text);
 

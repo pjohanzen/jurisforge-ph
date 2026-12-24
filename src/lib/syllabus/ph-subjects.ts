@@ -79,7 +79,7 @@ export const spjiBarSubjects: SpjiSubjectMeta[] = [
     shortTitle: "Remedial & Ethics",
     daySchedule: "Day 3 · PM",
     weight: 25,
-    subAreas: ["Civil & Criminal Procedure", "Hierarchy of Courts & Rule 57 Attachment", "Evidence", "Legal & Judicial Ethics (CPRA)"],
+    subAreas: ["Civil & Criminal Procedure", "Hierarchy of Courts & Rule 57 Attachment", "Evidence", "Legal & Judicial Ethics (CPRA & 2025 CJCA)"],
     topicHint: "Hierarchy of Courts · Preliminary Attachment · CPRA Ethics",
     dot: "bg-[#4f74df]",
     accent: "from-[#e0ecff] to-[#efe7ff]",
@@ -498,7 +498,7 @@ export const sampleQuestions: ExamQuestion[] = [
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
     sourceType: "PRACTICE_LAB",
     sourceLabel: "Original practice problem",
-    barBasis: "Labor Code Art. 297 & Agabon v. NLRC",
+    barBasis: "Labor Code Art. 297 & King of Kings Transport v. Mamac",
     timeLimitSeconds: 720,
     codalIds: ["lc-art297"],
     factPattern:
@@ -506,7 +506,7 @@ export const sampleQuestions: ExamQuestion[] = [
     questionPrompt:
       "Was Elena's dismissal valid? Discuss both substantive and procedural due process.",
     suggestedAnswer:
-      "No, Elena's dismissal is invalid for failure to satisfy both substantive and procedural due process under the Labor Code. Under Article 297 (formerly 282) of the Labor Code, loss of trust and confidence as a just cause requires that the employee occupy a position of trust and that the breach be willful and grounded on clearly established facts—not mere suspicion. Procedurally, jurisprudence (King of Kings Transport) mandates the twin-notice rule and hearing: (1) a first written notice specifying the grounds and giving at least five calendar days to submit a written explanation, (2) an opportunity to be heard, and (3) a second written notice of termination. Here, management relied solely on an uninvestigated link to Elena's desk and summarily fired her the same afternoon without either notice or hearing. Therefore, Elena was illegally dismissed and is entitled to reinstatement without loss of seniority rights and full backwages.",
+      "No, Elena's dismissal is invalid for failure to satisfy both substantive and procedural due process under the Labor Code. Under Article 297 (formerly 282) of the Labor Code, loss of trust and confidence as a just cause requires that the employee occupy a position of trust and that the breach be willful and grounded on clearly established facts—not mere suspicion. Procedurally, jurisprudence (King of Kings Transport, Inc. v. Mamac, G.R. No. 166208, June 29, 2007) mandates the twin-notice rule and hearing: (1) a first written notice specifying the grounds and giving at least five calendar days to submit a written explanation, (2) an opportunity to be heard, and (3) a second written notice of termination. Here, management relied solely on an uninvestigated link to Elena's desk and summarily fired her the same afternoon without either notice or hearing. Therefore, Elena was illegally dismissed and is entitled to reinstatement without loss of seniority rights and full backwages.",
     controllingDoctrines: [
       {
         citation: "Labor Code Art. 297 & Twin-Notice Rule",
@@ -543,7 +543,7 @@ export const sampleQuestions: ExamQuestion[] = [
       "Jun is a regular employee entitled to security of tenure. Under Article 295 (formerly 280) of the Labor Code, an employee engaged to perform activities usually necessary or desirable in the usual business of the employer is deemed regular unless hired for a specific project whose completion or termination was predetermined and made known at engagement. Jurisprudence holds that continuous and repeated rehiring over an extended period for vital tasks, coupled with the employer's failure to file termination reports with DOLE under D.O. No. 19, strongly indicates regular rather than project employment. Here, Jun worked non-stop for four years under 12 back-to-back contracts performing essential electrical work even at headquarters, with zero DOLE termination reports filed. Consequently, Jun attained regular status and his summary non-renewal constitutes illegal dismissal.",
     controllingDoctrines: [
       {
-        citation: "Labor Code Art. 295 (formerly 280) & DOLE D.O. No. 19",
+        citation: "Labor Code Art. 295 (formerly 280) & DOLE D.O. No. 19 (Series of 1993)",
         summary:
           "Repeated continuous rehiring for essential tasks without DOLE project termination reports establishes regular employment.",
       },
@@ -600,7 +600,7 @@ export const sampleQuestions: ExamQuestion[] = [
     cutOffLabel: SC_BAR_CUTOFF_LABEL,
     sourceType: "PRACTICE_LAB",
     sourceLabel: "Original practice problem",
-    barBasis: "CPRA (A.M. No. 22-09-01-SC) Canon III",
+    barBasis: "CPRA (A.M. No. 22-09-01-SC), Canon III, Secs. 13, 18 & 27",
     timeLimitSeconds: 720,
     codalIds: ["cpra-canon3-sec13"],
     factPattern:
@@ -608,12 +608,12 @@ export const sampleQuestions: ExamQuestion[] = [
     questionPrompt:
       "Did Atty. Cruz violate the Code of Professional Responsibility and Accountability (CPRA)? Explain.",
     suggestedAnswer:
-      "Yes, Atty. Cruz violated the rules against conflict of interest and the duty to preserve client confidences under the Code of Professional Responsibility and Accountability (CPRA). Under Canon III, Sections 13 and 17 of the CPRA, a lawyer is prohibited from representing conflicting interests except by written informed consent of all concerned after full disclosure, and the duty to maintain confidentiality of a former client's secrets survives the termination of the lawyer-client relationship. One test of conflict of interest is whether the lawyer will be called upon to oppose in a new matter what he previously drafted or may use confidential information obtained from a former client against that client. Here, Atty. Cruz drafted the very distribution agreement now under attack, received Verde's confidential pricing memoranda, and accepted Horizon's engagement without Verde's written informed consent. Consequently, Atty. Cruz is administratively liable under the CPRA.",
+      "Yes, Atty. Cruz violated the rules against conflict of interest and the duty to preserve client confidences under the Code of Professional Responsibility and Accountability (CPRA). Under Canon III, Sections 13, 18, and 27 of the CPRA, a lawyer is prohibited from representing conflicting interests except by written informed consent of all concerned after full disclosure; specifically, under Section 18 (conflict-of-interest representation involving former clients), a lawyer may not represent a prospective client in the same or a related legal matter where the latter's interests are materially adverse to a former client's without the former client's written informed consent, and the duty to maintain the confidences of a former client survives the termination of the engagement (Secs. 18[a] & 27). Here, Atty. Cruz drafted the very distribution agreement now under attack, received Verde's confidential pricing memoranda, and accepted Horizon's engagement without Verde's written informed consent. Consequently, Atty. Cruz is administratively liable under the CPRA.",
     controllingDoctrines: [
       {
-        citation: "CPRA (A.M. No. 22-09-01-SC) Canon III, Secs. 13, 17 & 27",
+        citation: "CPRA (A.M. No. 22-09-01-SC) Canon III, Secs. 13, 18 & 27",
         summary:
-          "Lawyers cannot represent adverse interests in substantially related matters without written informed consent and must guard former client confidences.",
+          "Lawyers cannot represent adverse interests against a former client in the same or a related matter without written informed consent and must guard former client confidences even after termination of the engagement.",
       },
     ],
     materialFacts: [
@@ -641,15 +641,15 @@ export const sampleQuestions: ExamQuestion[] = [
     questionPrompt:
       "Will Elena's petition for judicial recognition of foreign divorce prosper? Explain.",
     suggestedAnswer:
-      "No, Elena's petition will not prosper unless she proves the pertinent Japanese law on divorce, although the OSG's first objection is without merit. Under Article 26, paragraph 2 of the Family Code, as interpreted in Republic v. Manalo (G.R. No. 221029), a foreign divorce validly obtained abroad by either the alien spouse or the Filipino spouse that capacitates the alien spouse to remarry likewise capacitates the Filipino spouse to remarry under Philippine law. However, under Rule 132, Sections 24 and 25 of the Rules of Court, Philippine courts do not take judicial notice of foreign judgments and foreign laws; both the foreign divorce decree and the foreign national law allowing the divorce and remarriage must be alleged and proven as facts. Here, while Elena's act of initiating the divorce does not bar recognition under Manalo, her failure to prove the applicable Japanese divorce law is fatal to the grant of her petition. Consequently, the RTC cannot grant recognition unless Elena proves the governing Japanese law.",
+      "No, Elena's petition will not prosper unless she proves the pertinent Japanese law on divorce, although the OSG's first objection is without merit. Under Article 26, paragraph 2 of the Family Code, as interpreted in Republic v. Manalo (G.R. No. 221029, April 24, 2018), a foreign divorce validly obtained abroad by either the alien spouse or the Filipino spouse that capacitates the alien spouse to remarry likewise capacitates the Filipino spouse to remarry under Philippine law. However, under Rule 132, Sections 24 and 25 of the 2019 Revised Rules on Evidence (A.M. No. 19-08-15-SC), Philippine courts do not take judicial notice of foreign judgments and foreign laws; both the foreign divorce decree and the foreign national law allowing the divorce and remarriage must be alleged and proven as facts. Here, while Elena's act of initiating the divorce does not bar recognition under Manalo, her failure to prove the applicable Japanese divorce law is fatal to the grant of her petition. Consequently, the RTC cannot grant recognition unless Elena proves the governing Japanese law.",
     controllingDoctrines: [
       {
-        citation: "Family Code, Art. 26(2) & Republic v. Manalo (G.R. No. 221029)",
+        citation: "Family Code, Art. 26(2) & Republic v. Manalo (G.R. No. 221029, Apr. 24, 2018)",
         summary:
           "A foreign divorce validly obtained abroad by either the Filipino or foreign spouse capacitating the alien spouse to remarry also capacitates the Filipino spouse.",
       },
       {
-        citation: "Rules of Court, Rule 132, Secs. 24–25",
+        citation: "2019 Revised Rules on Evidence, Rule 132, Secs. 24–25",
         summary:
           "Both the foreign divorce decree and the pertinent foreign law must be proven as facts; Philippine courts do not take judicial notice of foreign law.",
       },
@@ -679,7 +679,7 @@ export const sampleQuestions: ExamQuestion[] = [
     questionPrompt:
       "Is Marco's continued detention by the Senate constitutional? Explain.",
     suggestedAnswer:
-      "No, Marco's continued detention is unconstitutional. Under Article VI, Section 21 of the 1987 Constitution, the Senate or the House of Representatives may conduct inquiries in aid of legislation and exercise the implied power of contempt to compel attendance and testimony, subject to respect for the rights of persons appearing therein. However, as held in Balag v. Senate of the Philippines (G.R. No. 234608), the period of imprisonment under the Senate's inherent power of contempt is not indefinite; it terminates upon the approval or disapproval of the Committee Report or upon the expiration of the Congress, whichever comes first, because the legislative purpose for coercing testimony has already ceased. Here, the Senate committee already submitted its final report, terminated the inquiry, and Congress adjourned sine die. Hence, Marco's continued detention violates his constitutional right to liberty and he must be immediately released.",
+      "No, Marco's continued detention is unconstitutional. Under Article VI, Section 21 of the 1987 Constitution, the Senate or the House of Representatives may conduct inquiries in aid of legislation and exercise the implied power of contempt to compel attendance and testimony, subject to respect for the rights of persons appearing therein. However, as held in Balag v. Senate of the Philippines (G.R. No. 234608, July 3, 2018), the period of imprisonment under the Senate's inherent power of contempt is not indefinite; it terminates upon the approval or disapproval of the Committee Report or upon the expiration of the Congress, whichever comes first, because the legislative purpose for coercing testimony has already ceased. Here, the Senate committee already submitted its final report, terminated the inquiry, and Congress adjourned sine die. Hence, Marco's continued detention violates his constitutional right to liberty and he must be immediately released.",
     controllingDoctrines: [
       {
         citation: "1987 Constitution, Art. VI, Sec. 21",
@@ -687,7 +687,7 @@ export const sampleQuestions: ExamQuestion[] = [
           "Congress may conduct inquiries in aid of legislation in accordance with published rules of procedure while respecting witness rights.",
       },
       {
-        citation: "Balag v. Senate of the Philippines (G.R. No. 234608)",
+        citation: "Balag v. Senate of the Philippines (G.R. No. 234608, July 3, 2018)",
         summary:
           "Legislative contempt detention cannot be indefinite; it ends upon termination of the inquiry (Committee Report action) or expiration of Congress.",
       },
@@ -763,9 +763,9 @@ export const sampleQuestions: ExamQuestion[] = [
           "Certiorari against an RTC interlocutory order involving grave abuse of discretion is properly filed with the Court of Appeals.",
       },
       {
-        citation: "Doctrine of Hierarchy of Courts (GIOS-Samar v. DOTC)",
+        citation: "Doctrine of Hierarchy of Courts (GIOS-Samar, Inc. v. DOTC, G.R. No. 217158, Mar. 12, 2019)",
         summary:
-          "Direct resort to the Supreme Court despite concurrent jurisdiction is barred absent special and compelling reasons.",
+          "Direct recourse to the Supreme Court despite concurrent jurisdiction is allowed only to resolve pure questions of law, not factual issues, even when transcendental importance is invoked.",
       },
     ],
     materialFacts: [
@@ -824,12 +824,12 @@ export const sampleQuestions: ExamQuestion[] = [
     questionPrompt:
       "Is Luna Roasters Inc. liable for trademark infringement? Explain.",
     suggestedAnswer:
-      "Yes, Luna Roasters Inc. is liable for trademark infringement under Section 155 of the Intellectual Property Code (R.A. No. 8293). As settled by the Supreme Court in Kolin Electronics Co., Inc. v. Kolin Philippines International, Inc. (G.R. No. 228165), the Holistic Test has been abandoned and the Dominancy Test is now the sole controlling test in determining likelihood of confusion in trademark infringement cases. Under the Dominancy Test, courts focus on the similarity of the prevalent or dominant features of the competing trademarks—sight, sound, and meaning—that might cause confusion, regardless of differences in packaging or other non-dominant details. Here, Luna Roasters appropriated the exact dominant words 'KAPE LUNA' for identical coffee products under Class 30, creating clear likelihood of confusion despite different bottle shapes and colors. Consequently, Luna Roasters is liable for trademark infringement.",
+      "Yes, Luna Roasters Inc. is liable for trademark infringement under Section 155 (specifically Section 155.1) of the Intellectual Property Code (R.A. No. 8293). As settled by the Supreme Court En Banc in Kolin Electronics Co., Inc. v. Kolin Philippines International, Inc. (G.R. No. 228165, February 9, 2021), the Holistic Test has been abandoned and the Dominancy Test is now the controlling test in determining likelihood of confusion in trademark infringement cases. Under the Dominancy Test, courts focus on the similarity of the prevalent or dominant features of the competing trademarks—sight, sound, and meaning—that might cause confusion, regardless of differences in packaging or other non-dominant details. Here, Luna Roasters appropriated the exact dominant words 'KAPE LUNA' for identical coffee products under Class 30, creating clear likelihood of confusion despite different bottle shapes and colors. Consequently, Luna Roasters is liable for trademark infringement.",
     controllingDoctrines: [
       {
-        citation: "R.A. No. 8293 (IP Code), Sec. 155 & Kolin Electronics (G.R. No. 228165)",
+        citation: "R.A. No. 8293 (IP Code), Sec. 155.1 & Kolin Electronics Co., Inc. v. Kolin Philippines International, Inc. (G.R. No. 228165, Feb. 9, 2021)",
         summary:
-          "The Dominancy Test is the sole controlling test for trademark infringement; the Holistic Test has been abandoned.",
+          "The Dominancy Test is the controlling test for trademark infringement; the Holistic Test has been abandoned.",
       },
     ],
     materialFacts: [

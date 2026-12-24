@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/exam/grade/route";
-import { AiUnavailableError } from "@/lib/ai/client";
+import { AiTimeoutError, AiUnavailableError } from "@/lib/ai/client";
 import { AppHttpError } from "@/lib/http";
 import type { AlacEvaluation, ExamAttempt } from "@/lib/types/domain";
 import { ATTEMPT_ID, USER, call, demoEnv, liveEnv, readError } from "./helpers";
@@ -106,6 +106,17 @@ describe("POST /api/exam/grade, live", () => {
     expect(res.status).toBe(502);
     expect(error).toMatchObject({ code: "ai_unavailable", retryable: true });
     expect(error.message).not.toContain("secret detail");
+    expect(m.refundQuota).toHaveBeenCalledTimes(1);
+    expect(m.insertEssay).not.toHaveBeenCalled();
+  });
+
+  it("gives the quota back and returns 504 when the AI times out", async () => {
+    m.gradeEssayWithAi.mockRejectedValue(new AiTimeoutError("timed out with AIzaFakeKey123456"));
+    const res = await POST(call("/x", { body }));
+    const error = await readError(res);
+    expect(res.status).toBe(504);
+    expect(error).toMatchObject({ code: "ai_timeout", retryable: true });
+    expect(error.message).not.toContain("AIzaFakeKey123456");
     expect(m.refundQuota).toHaveBeenCalledTimes(1);
     expect(m.insertEssay).not.toHaveBeenCalled();
   });

@@ -38,21 +38,29 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function signed(payload: unknown, { secret = "whsk_test", at = Math.floor(Date.now() / 1000) } = {}) {
+function signed(
+  payload: unknown,
+  {
+    secret = "whsk_test",
+    at = Math.floor(Date.now() / 1000),
+    live = false,
+  } = {}
+) {
   const raw = JSON.stringify(payload);
-  const te = createHmac("sha256", secret).update(`${at}.${raw}`).digest("hex");
+  const sig = createHmac("sha256", secret).update(`${at}.${raw}`).digest("hex");
+  const header = live ? `t=${at},te=,li=${sig}` : `t=${at},te=${sig},li=`;
   return call("/x", {
     body: raw,
-    headers: { origin: "", "paymongo-signature": `t=${at},te=${te},li=` },
+    headers: { origin: "", "paymongo-signature": header },
   });
 }
 
-const paid = (type = "checkout_session.payment.paid") => ({
+const paid = (type = "checkout_session.payment.paid", livemode = false) => ({
   data: {
     id: "evt_1",
     attributes: {
       type,
-      livemode: false,
+      livemode,
       data: {
         id: "cs_1",
         attributes: { payments: [{ attributes: { amount: 44_900, status: "paid" } }] },
@@ -78,6 +86,37 @@ describe("PayMongo webhook", () => {
       p_amount_centavos: 44_900,
       p_livemode: false,
     });
+  });
+
+  it("applies a correctly signed live-mode payment using li", async () => {
+    m.rpc.mockResolvedValue({ data: "applied", error: null });
+    const res = await webhook(signed(paid("checkout_session.payment.paid", true), { live: true }));
+    expect(res.status).toBe(200);
+    expect(m.rpc).toHaveBeenCalledWith("apply_checkout_payment", {
+      p_event_id: "evt_1",
+      p_event_type: "checkout_session.payment.paid",
+      p_checkout_session_id: "cs_1",
+      p_amount_centavos: 44_900,
+      p_livemode: true,
+    });
+  });
+
+  it("refuses stale timestamps, malformed headers, and livemode mismatches", async () => {
+    const fourDaysAgo = Math.floor(Date.now() / 1000) - 4 * 24 * 60 * 60;
+    expect((await webhook(signed(paid(), { at: fourDaysAgo }))).status).toBe(401);
+    expect(
+      (
+        await webhook(
+          call("/x", {
+            body: paid(),
+            headers: { origin: "", "paymongo-signature": "not-a-valid-header" },
+          })
+        )
+      ).status
+    ).toBe(401);
+    // Signed with te= while event claims livemode: true
+    expect((await webhook(signed(paid("checkout_session.payment.paid", true), { live: false }))).status).toBe(401);
+    expect(m.rpc).not.toHaveBeenCalled();
   });
 
   it("refuses a forged or missing signature before touching the database", async () => {
@@ -157,6 +196,14 @@ describe("account deletion", () => {
     expect((await deleteAccount(request())).status).toBe(200);
     expect(m.deleteUser).toHaveBeenCalledWith(USER.id);
     expect(m.cookieDelete.mock.calls).toEqual([["sb-project-auth-token.0"]]);
+  });
+
+  it("rejects any user id supplied in the body and never deletes another user", async () => {
+    const res = await deleteAccount(
+      call("/x", { method: "DELETE", body: { confirm: "DELETE", userId: "other-user" } })
+    );
+    expect(res.status).toBe(400);
+    expect(m.deleteUser).not.toHaveBeenCalled();
   });
 
   it("keeps the student signed in when deletion fails", async () => {

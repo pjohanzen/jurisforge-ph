@@ -304,8 +304,43 @@ describe("002_production_schema: consume_usage, refund_usage, apply_checkout_pay
         );
         const expiry2 = afterStack2.rows[0]!.plan_expires_at.getTime();
         const expectedDeltaMs = 270 * 24 * 60 * 60 * 1000;
-        // Allow 1 hour tolerance for any DST edge (none in UTC, so exact within seconds)
+        // Allow 10s tolerance
         expect(Math.abs(expiry2 - expiry1 - expectedDeltaMs)).toBeLessThan(10_000);
+
+        // 7. Expired plan extends from now(), not the past expiry
+        await db.query(
+          "update public.profiles set plan_expires_at = now() - interval '15 days' where id = $1",
+          [USER_STACK]
+        );
+        await db.query(
+          `insert into public.billing_checkouts
+            (checkout_session_id, user_id, plan_key, amount_centavos, access_days, status)
+           values ('cs_expired_renew', $1, 'pro_monthly', 44900, 30, 'created')`,
+          [USER_STACK]
+        );
+        const beforeRenew = Date.now();
+        const renewRes = await db.query<{ apply_checkout_payment: string }>(
+          "select public.apply_checkout_payment('evt_renew', 'checkout_session.payment.paid', 'cs_expired_renew', 44900, false)"
+        );
+        expect(renewRes.rows[0]?.apply_checkout_payment).toBe("applied");
+        const afterRenew = await db.query<{ plan_expires_at: Date }>(
+          "select plan_expires_at from public.profiles where id = $1",
+          [USER_STACK]
+        );
+        expect(afterRenew.rows[0]!.plan_expires_at.getTime()).toBeGreaterThanOrEqual(
+          beforeRenew + thirtyDaysMs - 5_000
+        );
+
+        // 8. Checkout whose user was deleted (user_id is null) still marks paid cleanly
+        await db.query(
+          `insert into public.billing_checkouts
+            (checkout_session_id, user_id, plan_key, amount_centavos, access_days, status)
+           values ('cs_orphan', null, 'pro_monthly', 44900, 30, 'created')`
+        );
+        const orphanRes = await db.query<{ apply_checkout_payment: string }>(
+          "select public.apply_checkout_payment('evt_orphan', 'checkout_session.payment.paid', 'cs_orphan', 44900, false)"
+        );
+        expect(orphanRes.rows[0]?.apply_checkout_payment).toBe("applied");
       });
     });
   });

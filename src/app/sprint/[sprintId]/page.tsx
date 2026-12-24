@@ -6,5 +6,5 @@ export default async function SprintExamPage({
   params: Promise<{ sprintId: string }>;
 }) {
   const { sprintId } = await params;
-  return <SprintExamRoom sprintId={sprintId} />;
+  return <SprintExamRoom sprintId={decodeURIComponent(sprintId)} />;
 }

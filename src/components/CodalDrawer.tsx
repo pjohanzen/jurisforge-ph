@@ -27,27 +27,13 @@ export interface CodalDrawerProps {
   onClose: () => void;
   initialSubjectId?: SpjiSubjectId | "all";
   locked?: boolean;
-  /** Switches the exam to Practice Mode, which unlocks the codals. */
-  onUnlock?: () => void;
 }
 
 const BOOKMARK_STORAGE_KEY = "jurisforge-bookmarked-codals";
 const SUMMARY_PREFIX = "Summary: ";
 
-/** A provision marked "Summary: " is a restatement, not the text of the law. */
-export function splitSummary(content: string): { isSummary: boolean; text: string } {
-  return content.startsWith(SUMMARY_PREFIX)
-    ? { isSummary: true, text: content.slice(SUMMARY_PREFIX.length) }
-    : { isSummary: false, text: content };
-}
-
-export function codalCitation(
-  item: Pick<CodalProvision, "codeName" | "articleNumber" | "title" | "content">
-): string {
-  const heading = `${item.codeName}, ${item.articleNumber} (${item.title})`;
-  return splitSummary(item.content).isSummary
-    ? `${heading}. ${item.content}`
-    : `${heading}: "${item.content}"`;
+export function isSummaryProvision(provision: Pick<CodalProvision, "content">): boolean {
+  return provision.content.startsWith(SUMMARY_PREFIX);
 }
 
 export function CodalDrawer({
@@ -55,7 +41,6 @@ export function CodalDrawer({
   onClose,
   initialSubjectId = "all",
   locked = false,
-  onUnlock,
 }: CodalDrawerProps) {
   const { notify } = useAppFeedback();
   const { react } = useMascot();
@@ -89,7 +74,7 @@ export function CodalDrawer({
       if (!locked) {
         react(
           "idle",
-          "Spot the requisites & exceptions. Tap me for a Quick Recit.",
+          "Spot the requisites and exceptions. Tap me for a Quick Recit.",
           3600
         );
       }
@@ -163,7 +148,14 @@ export function CodalDrawer({
   }, [codals]);
 
   async function handleCopyCitation(item: CodalProvision) {
-    const citationText = codalCitation(item);
+    const summary = isSummaryProvision(item);
+    const body = summary
+      ? item.content.slice(SUMMARY_PREFIX.length).trim()
+      : item.content;
+    const citationText = summary
+      ? `${item.codeName}, ${item.articleNumber} (${item.title}) [Summary]: ${body}`
+      : `${item.codeName}, ${item.articleNumber} (${item.title}): "${body}"`;
+
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(citationText);
@@ -236,7 +228,7 @@ export function CodalDrawer({
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-ink-secondary">
-                      Philippine statutes, codes &amp; rules ·{" "}
+                      Philippine statutes, codes, and rules reference ·{" "}
                       <a
                         href="https://www.ecodalplus.com/ecodals"
                         target="_blank"
@@ -302,9 +294,8 @@ export function CodalDrawer({
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        aria-label="Search codals"
-                        placeholder="Search article, code, or doctrine (e.g. Art. 1544, CPRA, Rule 65)"
-                        className="h-9 w-full rounded-[10px] border border-border-default bg-surface pl-9 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-accent-primary focus:outline-none"
+                        placeholder="Search article, code, or doctrine (e.g. Art. 1544, CPRA, Rule 65)..."
+                        className="h-9 w-full rounded-[10px] border border-border-default bg-surface pl-9 pr-8 text-base text-ink placeholder:text-ink-muted focus:border-accent-primary focus:outline-none sm:text-xs"
                       />
                       {query && (
                         <button
@@ -384,7 +375,7 @@ export function CodalDrawer({
                     })}
                   </div>
 
-                  {/* Specific Code / Book Sub-filter (eCodal+ style) */}
+                  {/* Specific Code / Book Sub-filter */}
                   {availableCodes.length > 1 && (
                     <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
                       <button
@@ -426,21 +417,14 @@ export function CodalDrawer({
                     <ShieldAlert size={22} />
                   </div>
                   <h3 className="mt-4 text-base font-semibold text-ink">
-                    Codals Locked in Strict Bar Mode
+                    Codals locked in strict Bar mode
                   </h3>
                   <p className="mt-2 max-w-sm text-xs leading-relaxed text-ink-secondary">
-                    Bar Mode is closed book, like the real exam. Practice Mode unlocks the
-                    codal library and the ALAC checklist.
+                    Supreme Court Examplify simulations enforce closed-book
+                    conditions. Switch to{" "}
+                    <strong className="text-ink">Practice Mode</strong> in the
+                    exam header to unlock the Philippine Codal Library.
                   </p>
-                  {onUnlock && (
-                    <button
-                      type="button"
-                      onClick={onUnlock}
-                      className="apple-btn-secondary mt-4 inline-flex min-h-[44px] items-center px-4 text-xs font-semibold sm:min-h-[34px]"
-                    >
-                      Switch to Practice Mode
-                    </button>
-                  )}
                 </div>
               ) : groupedByCode.length === 0 ? (
                 <div className="apple-card p-8 text-center">
@@ -470,6 +454,11 @@ export function CodalDrawer({
                       {items.map((item) => {
                         const isBookmarked = bookmarkedSet.has(item.id);
                         const isCopied = copiedId === item.id;
+                        const summary = isSummaryProvision(item);
+                        const displayBody = summary
+                          ? item.content.slice(SUMMARY_PREFIX.length).trim()
+                          : item.content;
+
                         return (
                           <article
                             key={item.id}
@@ -477,9 +466,16 @@ export function CodalDrawer({
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <span className="font-mono text-[11px] font-semibold text-accent-primary">
-                                  {item.articleNumber}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-[11px] font-semibold text-accent-primary">
+                                    {item.articleNumber}
+                                  </span>
+                                  {summary && (
+                                    <span className="rounded-full border border-[var(--status-caution)]/30 bg-[var(--status-caution-bg)] px-2 py-0.5 text-[10px] font-semibold text-status-caution">
+                                      Summary
+                                    </span>
+                                  )}
+                                </div>
                                 <h4 className="mt-0.5 text-[14.5px] font-semibold leading-snug text-ink">
                                   {item.title}
                                 </h4>
@@ -533,17 +529,26 @@ export function CodalDrawer({
                               </div>
                             </div>
 
-                            {splitSummary(item.content).isSummary && (
-                              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                                Summary, not the text of the law
+                            {summary ? (
+                              <div className="mt-3 rounded-[9px] border border-border-default bg-subtle px-3.5 py-2.5">
+                                <p className="text-[11px] font-medium text-ink-muted">
+                                  Provision summary, not verbatim statutory text.
+                                </p>
+                                <p
+                                  style={{ fontSize: `${fontSize}px` }}
+                                  className="mt-1.5 whitespace-pre-wrap leading-[1.7] text-ink"
+                                >
+                                  {displayBody}
+                                </p>
+                              </div>
+                            ) : (
+                              <p
+                                style={{ fontSize: `${fontSize}px` }}
+                                className="serif mt-3 whitespace-pre-wrap leading-[1.78] text-ink"
+                              >
+                                {displayBody}
                               </p>
                             )}
-                            <p
-                              style={{ fontSize: `${fontSize}px` }}
-                              className="serif mt-3 whitespace-pre-wrap leading-[1.78] text-ink"
-                            >
-                              {splitSummary(item.content).text}
-                            </p>
 
                             {showTakeaways && item.keyTakeaway && (
                               <div className="mt-3 rounded-[9px] border border-border-default bg-subtle px-3.5 py-2.5 text-xs leading-relaxed text-ink-secondary">

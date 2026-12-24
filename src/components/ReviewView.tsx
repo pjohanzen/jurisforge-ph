@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,7 +13,9 @@ import {
   CheckCircle2,
   CircleAlert,
   Copy,
+  ExternalLink,
   FileText,
+  Loader2,
   RotateCcw,
   Scale,
   TrendingUp,
@@ -27,117 +29,54 @@ import {
   loadRewriteDraft,
   saveRewriteDraft,
 } from "@/components/exam/draft-storage";
-import { buildClientQuestionPayload, countWords } from "@/components/exam/exam-helpers";
 import {
-  ExamGradeFailure,
-  gradeFailureFrom,
-  isGradeResponse,
-  type ExamFailure,
-} from "@/components/exam/ExamGradeFailure";
-import {
-  rememberQuestion,
-  useExamQuestion,
-  useExamSiblings,
-} from "@/components/exam/ExamQuestionSource";
-import {
-  ExamLoadError,
-  ExamNotFound,
-  ExamSkeleton,
-  ExamSourceLine,
-} from "@/components/exam/ExamStatus";
+  buildClientQuestionPayload,
+  countWords,
+  formatResetTime,
+} from "@/components/exam/exam-helpers";
 import { GradingLoadingPanel } from "@/components/exam/GradingLoadingPanel";
 import { CodalCat } from "@/components/mascot/CodalCat";
 import { useMascot } from "@/components/mascot/MascotProvider";
 import { useSession } from "@/components/session/SessionProvider";
 import { ThemeToggle } from "@/components/ThemeProvider";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
+import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { ApiError, api } from "@/lib/api/client";
-import { LIMITS } from "@/lib/contracts/api";
 import { useStudyStore } from "@/lib/store";
-import type { ExamAttempt } from "@/lib/types/domain";
+import { sampleQuestions } from "@/lib/syllabus/ph-subjects";
+import type { AlacEvaluation, ExamQuestion } from "@/lib/types/domain";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/**
- * In live mode an attempt can be missing only because the library has not arrived yet,
- * so ask the server before saying it does not exist.
- */
-function useServerAttempt(attemptId: string, wanted: boolean) {
-  const [result, setResult] = useState<{ id: string; error?: ApiError } | null>(null);
-  const [retryCount, setRetryCount] = useState(0);
-
-  useEffect(() => {
-    if (!wanted) return;
-    let cancelled = false;
-    const userId = useStudyStore.getState().activeUserId;
-    setResult(null);
-    api.library().then(
-      (library) => {
-        const store = useStudyStore.getState();
-        if (cancelled || store.activeUserId !== userId) return;
-        const found = library.attempts.find((a) => a.id === attemptId);
-        if (found) {
-          const question = library.questions.find((q) => q.id === found.questionId);
-          if (question) rememberQuestion(question);
-          store.saveAttempt(found);
-        }
-        setResult({ id: attemptId });
-      },
-      (cause: unknown) => {
-        if (cancelled) return;
-        setResult({ id: attemptId, error: libraryLoadError(cause) });
-      }
+function isValidAlacEvaluation(value: unknown): value is AlacEvaluation {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Record<string, unknown>;
+  if ("error" in obj) return false;
+  if (typeof obj.total_score !== "number" || !Number.isFinite(obj.total_score)) {
+    return false;
+  }
+  const hasPillar = (key: string) => {
+    const p = obj[key];
+    return (
+      Boolean(p) &&
+      typeof p === "object" &&
+      typeof (p as Record<string, unknown>).score === "number" &&
+      typeof (p as Record<string, unknown>).status === "string" &&
+      typeof (p as Record<string, unknown>).feedback === "string"
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [attemptId, wanted, retryCount]);
-
-  return {
-    checked: result?.id === attemptId,
-    error: result?.id === attemptId ? result.error : undefined,
-    retry: () => setRetryCount((n) => n + 1),
   };
+  return (
+    hasPillar("categorical_answer") &&
+    hasPillar("legal_basis") &&
+    hasPillar("application") &&
+    hasPillar("conclusion")
+  );
 }
-
-const libraryLoadError = (cause: unknown) =>
-  cause instanceof ApiError
-    ? cause
-    : new ApiError({
-        code: "internal",
-        message: "We couldn't load your reviews.",
-        status: 0,
-        retryable: true,
-      });
 
 export default function ReviewView({ attemptId }: { attemptId: string }) {
-  const hasHydrated = useStudyStore((s) => s.hasHydrated);
-  const userId = useStudyStore((s) => s.activeUserId);
-  const attempt = useStudyStore((s) => s.attempts.find((a) => a.id === attemptId));
-  const { status, me } = useSession();
-  const isLive = me?.mode === "live" && Boolean(me.user);
-  const lookup = useServerAttempt(attemptId, hasHydrated && !attempt && isLive);
-
-  if (!hasHydrated) return <ExamSkeleton label="Loading your review" />;
-  if (!attempt) {
-    if (lookup.error) return <ExamLoadError error={lookup.error} onRetry={lookup.retry} />;
-    if (status === "loading" || (isLive && !lookup.checked)) {
-      return <ExamSkeleton label="Loading your review" />;
-    }
-    return (
-      <ExamNotFound title="We could not find that review" href="/history" action="Go to history">
-        It may have been deleted, or it belongs to another account or device.
-      </ExamNotFound>
-    );
-  }
-  return <ReviewReport key={`${userId ?? "local"}:${attempt.id}`} userId={userId} attempt={attempt} />;
-}
-
-function ReviewReport({ userId, attempt }: { userId: string | null; attempt: ExamAttempt }) {
   const router = useRouter();
   const { notify } = useAppFeedback();
-  const { openUpgrade } = useUpgrade();
   const { setUsage } = useSession();
+  const { openUpgrade } = useUpgrade();
   const {
     setMascotState,
     setInlineVisible,
@@ -146,156 +85,364 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
     hydrated: mascotHydrated,
   } = useMascot();
   const showCat = !mascotHydrated || showCompanion;
-  const saveAttempt = useStudyStore((s) => s.saveAttempt);
-  const toggleBookmark = useStudyStore((s) => s.toggleBookmark);
-  const parent = useStudyStore((s) =>
-    attempt.parentAttemptId
-      ? s.attempts.find((a) => a.id === attempt.parentAttemptId)
-      : undefined
-  );
-
-  const questionState = useExamQuestion(attempt.questionId);
-  const question = questionState.question;
-  const siblings = useExamSiblings(question);
-
-  const evaluation = attempt.evaluation;
-  const isDemoCheck = evaluation?.source === "local_check";
-  const passed = Boolean(evaluation && !isDemoCheck && evaluation.total_score >= 7.5);
-
-  const [draft] = useState(() => loadRewriteDraft(userId, attempt.id));
-  const [rewrite, setRewrite] = useState(draft?.text ?? attempt.answer);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [regrading, setRegrading] = useState(false);
-  const [failure, setFailure] = useState<ExamFailure | null>(null);
-  const [activeTab, setActiveTab] = useState<"rewrite" | "suggested" | "yours">("rewrite");
-  const [copied, setCopied] = useState(false);
-  const [codalsOpen, setCodalsOpen] = useState(false);
-  const attemptIdRef = useRef(draft?.attemptId);
-  const inFlightRef = useRef(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     setInlineVisible("review-inline", showCat);
     return () => setInlineVisible("review-inline", false);
   }, [showCat, setInlineVisible]);
 
+  const hasHydrated = useStudyStore((s) => s.hasHydrated);
+  const activeUserId = useStudyStore((s) => s.activeUserId);
+  const attempts = useStudyStore((s) => s.attempts);
+  const saveAttempt = useStudyStore((s) => s.saveAttempt);
+  const toggleBookmark = useStudyStore((s) => s.toggleBookmark);
+  const resolveQuestion = useStudyStore((s) => s.resolveQuestion);
+
+  const attempt = useMemo(
+    () => attempts.find((a) => a.id === attemptId),
+    [attempts, attemptId]
+  );
+
+  const localQuestion = attempt ? resolveQuestion(attempt.questionId) : undefined;
+  const [fetchedQuestion, setFetchedQuestion] = useState<ExamQuestion | null>(
+    null
+  );
+  const [questionLoading, setQuestionLoading] = useState(false);
+
   useEffect(() => {
-    if (!regrading) return;
-    setMascotState("analyzing", {
-      message: "Checking Categorical Answer, Legal Basis, and Application...",
-    });
-    return () => setMascotState(null);
+    if (!attempt || localQuestion) {
+      setFetchedQuestion(null);
+      setQuestionLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setQuestionLoading(true);
+    api
+      .question(attempt.questionId)
+      .then((res) => {
+        if (!cancelled) {
+          setFetchedQuestion(res.question);
+          setQuestionLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFetchedQuestion(null);
+          setQuestionLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt, localQuestion]);
+
+  const question = localQuestion ?? fetchedQuestion;
+
+  const evaluation = useMemo(
+    () =>
+      attempt && isValidAlacEvaluation(attempt.evaluation)
+        ? attempt.evaluation
+        : null,
+    [attempt]
+  );
+
+  const parentAttempt = useMemo(() => {
+    if (!attempt?.parentAttemptId) return undefined;
+    return attempts.find((a) => a.id === attempt.parentAttemptId);
+  }, [attempt, attempts]);
+
+  const previousScore = useMemo(() => {
+    if (
+      parentAttempt &&
+      isValidAlacEvaluation(parentAttempt.evaluation)
+    ) {
+      return parentAttempt.evaluation.total_score;
+    }
+    return typeof attempt?.previousScore === "number"
+      ? attempt.previousScore
+      : null;
+  }, [parentAttempt, attempt?.previousScore]);
+
+  const [rewrite, setRewrite] = useState("");
+  const [regrading, setRegrading] = useState(false);
+  const [regradeError, setRegradeError] = useState<ApiError | null>(null);
+  const [activeTab, setActiveTab] = useState<"rewrite" | "reference" | "yours">(
+    "rewrite"
+  );
+  const [copied, setCopied] = useState(false);
+  const [codalsOpen, setCodalsOpen] = useState(false);
+
+  const pendingRewriteIdRef = useRef<string | undefined>(undefined);
+  const hydratedRewriteRef = useRef(false);
+
+  // Restore saved rewrite draft (survives refreshes and failed re-grade attempts).
+  useEffect(() => {
+    if (!attempt) return;
+    hydratedRewriteRef.current = false;
+    setRegradeError(null);
+    const saved = loadRewriteDraft(activeUserId, attempt.id);
+    if (saved) {
+      setRewrite(saved.text);
+      pendingRewriteIdRef.current = saved.attemptId;
+    } else {
+      setRewrite(attempt.answer);
+      pendingRewriteIdRef.current = undefined;
+    }
+    hydratedRewriteRef.current = true;
+  }, [attempt, activeUserId]);
+
+  // Persist rewrite text as the user edits.
+  useEffect(() => {
+    if (!attempt || !hydratedRewriteRef.current) return;
+    if (rewrite === attempt.answer && !pendingRewriteIdRef.current) return;
+    const id = setTimeout(() => {
+      saveRewriteDraft(activeUserId, attempt.id, {
+        text: rewrite,
+        attemptId: pendingRewriteIdRef.current,
+      });
+    }, 400);
+    return () => clearTimeout(id);
+  }, [rewrite, attempt, activeUserId]);
+
+  useEffect(() => {
+    if (regrading) {
+      setMascotState("analyzing", {
+        message: "Checking Categorical Answer, Legal Basis, and Application...",
+      });
+      return () => setMascotState(null);
+    }
   }, [regrading, setMascotState]);
 
   useEffect(() => {
-    if (!passed || !evaluation) return;
-    addEnergy(3, false);
-    setMascotState("passed", {
-      message: `Bar-ready answer. ${evaluation.total_score.toFixed(1)} / 10.`,
-      durationMs: 4500,
-    });
-  }, [passed, evaluation, setMascotState, addEnergy]);
-
-  function keepRewrite(text: string) {
-    if (text === attempt.answer && !attemptIdRef.current) {
-      deleteRewriteDraft(userId, attempt.id);
-      setSaveFailed(false);
-      return;
+    if (!regrading && evaluation && evaluation.total_score >= 7.5) {
+      addEnergy(3, false);
+      setMascotState("passed", {
+        message: `Passing score: ${evaluation.total_score.toFixed(1)} / 10.`,
+        durationMs: 4500,
+      });
     }
-    const saved = saveRewriteDraft(userId, attempt.id, {
-      text,
-      attemptId: attemptIdRef.current,
-    });
-    setSaveFailed(!saved);
-  }
+  }, [regrading, evaluation, setMascotState, addEnergy]);
 
-  function updateRewrite(text: string) {
-    setRewrite(text);
-    keepRewrite(text);
-  }
+  const rewriteWordCount = useMemo(() => countWords(rewrite), [rewrite]);
 
-  const rewriteWordCount = countWords(rewrite);
-  const overLimit = rewrite.length > LIMITS.answerChars;
-
-  /** Grades the rewrite as a new attempt. The one on screen is never changed. */
-  async function handleRegrade() {
-    if (inFlightRef.current) return;
+  const handleRegrade = useCallback(async () => {
+    if (!attempt || !evaluation || regrading) return;
     if (!rewrite.trim()) {
       notify("Write a revised answer before re-grading", { tone: "info" });
       return;
     }
-    inFlightRef.current = true;
-    setFailure(null);
-    setRegrading(true);
 
-    const newId = (attemptIdRef.current ??= generateAttemptId());
-    keepRewrite(rewrite);
-    const sent = rewrite;
+    const prior = evaluation.total_score;
+    const newAttemptId = pendingRewriteIdRef.current ?? generateAttemptId();
+    pendingRewriteIdRef.current = newAttemptId;
+
+    // Persist rewrite text and UUID before the request so failures/refreshes keep both.
+    saveRewriteDraft(activeUserId, attempt.id, {
+      text: rewrite,
+      attemptId: newAttemptId,
+    });
+
+    setRegradeError(null);
+    setRegrading(true);
 
     try {
       const response = await api.grade({
-        attemptId: newId,
+        attemptId: newAttemptId,
         questionId: attempt.questionId,
-        question: question && buildClientQuestionPayload(question),
-        answer: sent,
-        scratchpad: attempt.scratchpad.slice(0, LIMITS.scratchpadChars),
-        highlights: attempt.highlights.slice(0, LIMITS.highlights),
-        timeSpentSeconds: 0,
-        mode: attempt.mode ?? question?.mode ?? "SC_BAR",
-        parentAttemptId: UUID.test(attempt.id) ? attempt.id : undefined,
-      });
-      if (!isGradeResponse(response)) throw new Error("The reply carried no grade.");
-      if (useStudyStore.getState().activeUserId !== userId) return;
-
-      const child: ExamAttempt = {
-        ...response.attempt,
+        question: question ? buildClientQuestionPayload(question) : undefined,
+        answer: rewrite,
+        scratchpad: attempt.scratchpad,
+        highlights: attempt.highlights,
+        timeSpentSeconds: attempt.timeSpentSeconds,
+        mode: attempt.mode ?? "SC_BAR",
         parentAttemptId: attempt.id,
-        previousScore: evaluation?.total_score,
-      };
-      if (question) rememberQuestion(question);
-      saveAttempt(child);
-      setUsage(response.usage);
+      });
 
-      if (child.answer.trim() !== sent.trim()) {
-        attemptIdRef.current = undefined;
-        keepRewrite(sent);
-        setFailure({ kind: "earlier", attemptId: child.id });
-        return;
+      if (!isValidAlacEvaluation(response.attempt?.evaluation)) {
+        throw new ApiError({
+          code: "internal",
+          message:
+            "Received an incomplete grade response. Please try again. Your rewrite is saved.",
+          status: 500,
+          retryable: true,
+        });
       }
 
-      attemptIdRef.current = undefined;
-      deleteRewriteDraft(userId, attempt.id);
-      notify("Rewrite graded");
-      if (mountedRef.current) router.push(`/review/${child.id}`);
+      const newAttempt = {
+        ...response.attempt,
+        parentAttemptId: response.attempt.parentAttemptId ?? attempt.id,
+        previousScore: response.attempt.previousScore ?? prior,
+      };
+
+      // Original attempt remains untouched; save the newly created rewrite attempt.
+      saveAttempt(newAttempt);
+      setUsage(response.usage);
+      pendingRewriteIdRef.current = undefined;
+      deleteRewriteDraft(activeUserId, attempt.id);
+
+      const diff = Number(
+        (response.attempt.evaluation.total_score - prior).toFixed(1)
+      );
+      notify(
+        diff > 0
+          ? `Score improved by +${diff.toFixed(1)} points`
+          : diff === 0
+            ? "Rewrite graded at the same score"
+            : `Rewrite graded at ${response.attempt.evaluation.total_score.toFixed(1)} / 10`
+      );
+
+      router.push(`/review/${newAttempt.id}`);
     } catch (cause) {
-      const next = gradeFailureFrom(cause);
-      if (next.kind === "api" && next.error.code === "conflict") attemptIdRef.current = undefined;
-      keepRewrite(sent);
-      setFailure(next);
-      if (next.kind === "api" && next.error.code === "quota_exceeded") openUpgrade(next.error);
+      const apiErr =
+        cause instanceof ApiError
+          ? cause
+          : new ApiError({
+              code: "internal",
+              message:
+                "Could not grade your rewrite. Your text is saved on this device.",
+              status: 0,
+              retryable: true,
+            });
+      setRegradeError(apiErr);
+      if (apiErr.code === "quota_exceeded") {
+        openUpgrade(apiErr);
+      }
     } finally {
-      inFlightRef.current = false;
       setRegrading(false);
     }
+  }, [
+    attempt,
+    evaluation,
+    regrading,
+    rewrite,
+    activeUserId,
+    question,
+    saveAttempt,
+    setUsage,
+    notify,
+    router,
+    openUpgrade,
+  ]);
+
+  // Waiting for store hydration
+  if (!hasHydrated) {
+    return (
+      <main className="min-h-screen bg-canvas px-4 py-10 text-ink sm:px-8">
+        <SkeletonGroup
+          label="Loading review report"
+          className="mx-auto max-w-[1260px] space-y-6"
+        >
+          <Skeleton className="h-28 w-full" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        </SkeletonGroup>
+      </main>
+    );
   }
 
-  if (questionState.status === "loading") return <ExamSkeleton label="Loading your review" />;
+  // Unknown attempt id -> clear not-found state (never invent a grade)
+  if (!attempt) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-canvas px-4 py-12 text-ink">
+        <div className="apple-card w-full max-w-lg p-6 sm:p-8">
+          <EmptyState
+            title="Review not found"
+            mascot="idle"
+            action={
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <Link
+                  href="/history"
+                  className="apple-btn-primary inline-flex min-h-[44px] items-center justify-center px-4 text-xs font-semibold sm:min-h-[36px]"
+                >
+                  View attempt history
+                </Link>
+                <Link
+                  href="/subjects"
+                  className="apple-btn-secondary inline-flex min-h-[44px] items-center justify-center px-4 text-xs font-semibold sm:min-h-[36px]"
+                >
+                  Browse subjects
+                </Link>
+              </div>
+            }
+          >
+            This graded attempt is not in your current workspace. It may have
+            been deleted or belong to another account.
+          </EmptyState>
+        </div>
+      </main>
+    );
+  }
 
-  const position = siblings.findIndex((q) => q.id === attempt.questionId);
-  const nextQuestion = position >= 0 ? siblings[position + 1] : undefined;
-  const isBookmarked = attempt.bookmarked ?? false;
-  const previousScore = attempt.previousScore ?? parent?.evaluation?.total_score;
+  // Attempt exists but has no valid ALAC evaluation (never render an error body as a grade)
+  if (!evaluation) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-canvas px-4 py-12 text-ink">
+        <div className="apple-card w-full max-w-lg space-y-4 p-6 sm:p-8">
+          <h1 className="text-lg font-semibold text-ink">
+            Grade unavailable
+          </h1>
+          <Notice tone="error">
+            This attempt does not have a valid ALAC evaluation yet. Return to
+            the exam room to submit and grade your answer.
+          </Notice>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/exam/${encodeURIComponent(attempt.questionId)}`}
+              className="apple-btn-primary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-xs font-semibold sm:min-h-[36px]"
+            >
+              Open in exam room <ArrowRight size={13} />
+            </Link>
+            <Link
+              href="/history"
+              className="apple-btn-secondary inline-flex min-h-[44px] items-center px-4 text-xs font-semibold sm:min-h-[36px]"
+            >
+              Back to history
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const nextQuestion = question
+    ? sampleQuestions[
+        (sampleQuestions.findIndex((q) => q.id === question.id) + 1) %
+          sampleQuestions.length
+      ]
+    : sampleQuestions[0];
+
+  const isBookmarked = Boolean(attempt.bookmarked);
   const scoreDelta =
-    evaluation && previousScore !== undefined
+    previousScore !== null
       ? Number((evaluation.total_score - previousScore).toFixed(1))
       : null;
+
+  const hasSuggestedAnswer = Boolean(question?.suggestedAnswer?.trim());
+  const hasModelAnswer = Boolean(evaluation.model_answer?.trim());
+  const hasReferenceTab = hasSuggestedAnswer || hasModelAnswer;
+
+  const effectiveTab =
+    activeTab === "reference" && !hasReferenceTab ? "rewrite" : activeTab;
+
+  const referenceLabel = hasSuggestedAnswer
+    ? "Reference answer"
+    : "AI study answer";
+  const referenceText = hasSuggestedAnswer
+    ? (question?.suggestedAnswer ?? "")
+    : (evaluation.model_answer ?? "");
+
+  const comparisonText =
+    effectiveTab === "rewrite"
+      ? evaluation.improved_version_preserving_voice
+      : effectiveTab === "reference"
+        ? referenceText
+        : attempt.answer;
 
   const pillars = [
     { label: "Categorical Answer", key: "categorical_answer" as const, max: 2 },
@@ -304,34 +451,15 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
     { label: "Conclusion", key: "conclusion" as const, max: 1 },
   ];
 
-  const modelAnswer = question?.suggestedAnswer || evaluation?.model_answer;
-  const isAiModel = !question?.suggestedAnswer && Boolean(evaluation?.model_answer);
-  const tabs = [
-    {
-      id: "rewrite" as const,
-      label: "Examiner rewrite",
-      text: evaluation?.improved_version_preserving_voice,
-    },
-    {
-      id: "suggested" as const,
-      label: isAiModel ? "AI study answer" : "Suggested answer",
-      text: modelAnswer,
-    },
-    { id: "yours" as const, label: "Your draft", text: attempt.answer },
-  ].filter((tab) => tab.id === "yours" || tab.text);
-  const current = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
-  const comparisonText = current.text ?? "";
-
   function copyComparison() {
-    navigator.clipboard?.writeText(comparisonText).then(
-      () => {
-        setCopied(true);
-        notify("Copied answer to clipboard");
-        setTimeout(() => setCopied(false), 1800);
-      },
-      () => notify("Unable to access clipboard in this browser", { tone: "info" })
-    );
+    navigator.clipboard?.writeText(comparisonText);
+    setCopied(true);
+    notify("Copied answer to clipboard");
+    setTimeout(() => setCopied(false), 1800);
   }
+
+  const regradeResetLabel = formatResetTime(regradeError?.resetAt);
+  const loginNextHref = `/login?next=${encodeURIComponent(`/review/${attempt.id}`)}`;
 
   return (
     <main className="min-h-screen w-full max-w-full overflow-x-clip bg-canvas text-ink">
@@ -388,20 +516,18 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             </button>
 
             <Link
-              href={`/exam/${attempt.questionId}`}
+              href={`/exam/${encodeURIComponent(attempt.questionId)}`}
               className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-2.5 text-xs font-medium text-ink-secondary transition hover:border-border-strong hover:text-ink"
             >
               <ArrowLeft size={12} /> Retake
             </Link>
 
-            {nextQuestion && (
-              <Link
-                href={`/exam/${nextQuestion.id}`}
-                className="hidden h-8 items-center gap-1.5 rounded-[6px] bg-accent-primary px-3 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover md:inline-flex"
-              >
-                Next question <ArrowRight size={12} />
-              </Link>
-            )}
+            <Link
+              href={`/exam/${encodeURIComponent(nextQuestion.id)}`}
+              className="hidden h-8 items-center gap-1.5 rounded-[6px] bg-accent-primary px-3 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover md:inline-flex"
+            >
+              Next: {nextQuestion.subject} <ArrowRight size={12} />
+            </Link>
           </div>
         </div>
       </header>
@@ -410,32 +536,57 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
       <section className="border-b border-border-default bg-surface">
         <div className="mx-auto flex max-w-[1260px] flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-end sm:px-8">
           <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              ALAC X-Ray{question ? ` · ${question.subject}` : ""}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                ALAC X-Ray · {question?.subject ?? attempt.questionId}
+              </p>
+              {question?.sourceLabel && (
+                <span className="rounded-[5px] border border-border-default bg-canvas px-2 py-0.5 text-[10.5px] font-medium text-ink-secondary">
+                  {question.sourceLabel}
+                </span>
+              )}
+              {question?.sourceType === "SC_BAR" && question.sourceUrl && (
+                <a
+                  href={question.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-primary hover:underline"
+                >
+                  Official SC PDF <ExternalLink size={10} />
+                </a>
+              )}
+            </div>
             <h1 className="serif mt-1 text-2xl font-medium tracking-[-0.02em] text-ink sm:text-[28px]">
               Examiner&apos;s Diagnostic Report
             </h1>
             <p className="mt-1 text-xs text-ink-secondary">
-              {question ? `${question.topic} · ` : ""}Submitted{" "}
-              {new Date(attempt.createdAt).toLocaleDateString()}
+              {questionLoading
+                ? "Loading question details..."
+                : (question?.topic ?? `Question ${attempt.questionId}`)}{" "}
+              · Submitted {new Date(attempt.createdAt).toLocaleDateString()}
+              {parentAttempt && (
+                <>
+                  {" · "}
+                  <Link
+                    href={`/review/${encodeURIComponent(parentAttempt.id)}`}
+                    className="font-medium text-accent-primary hover:underline"
+                  >
+                    Compare with previous attempt
+                  </Link>
+                </>
+              )}
             </p>
-            {question && (
-              <div className="mt-2">
-                <ExamSourceLine question={question} />
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-4">
             {showCat && (
               <CodalCat
-                state={passed ? "passed" : "analyzing"}
+                state={evaluation.total_score >= 7.5 ? "passed" : "analyzing"}
                 size={96}
                 sizeClassName="h-[72px] w-[72px] sm:h-[88px] sm:w-[88px] lg:h-[96px] lg:w-[96px]"
                 autoLateNight={false}
                 ariaLabel={
-                  passed
+                  evaluation.total_score >= 7.5
                     ? "Codal Cat celebrating a passing Bar score"
                     : "Codal Cat coaching you to lift your ALAC score"
                 }
@@ -446,27 +597,31 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                 <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Total Score
                 </span>
-                {scoreDelta !== null && scoreDelta !== 0 && (
+                {scoreDelta !== null && (
                   <span
+                    data-testid="score-delta-badge"
                     className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] font-medium ${
                       scoreDelta > 0
                         ? "bg-[var(--status-pass-bg)] text-status-pass"
-                        : "bg-[var(--status-alert-bg)] text-status-alert"
+                        : scoreDelta < 0
+                          ? "bg-[var(--status-alert-bg)] text-status-alert"
+                          : "bg-subtle text-ink-secondary"
                     }`}
                   >
                     <TrendingUp size={10} />
-                    {scoreDelta > 0 ? `+${scoreDelta}` : scoreDelta}
+                    {scoreDelta > 0
+                      ? `+${scoreDelta.toFixed(1)}`
+                      : scoreDelta.toFixed(1)}{" "}
+                    vs {previousScore?.toFixed(1)}
                   </span>
                 )}
               </div>
               <p className="font-mono-tabular mt-0.5 text-4xl font-semibold tracking-[-0.04em] text-ink">
-                {evaluation ? evaluation.total_score.toFixed(1) : "Not graded"}
-                {evaluation && (
-                  <span className="text-base font-normal text-ink-muted">
-                    {" "}
-                    / 10
-                  </span>
-                )}
+                {evaluation.total_score.toFixed(1)}
+                <span className="text-base font-normal text-ink-muted">
+                  {" "}
+                  / 10
+                </span>
               </p>
             </div>
           </div>
@@ -474,29 +629,14 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
       </section>
 
       <div className="mx-auto max-w-[1260px] space-y-6 px-4 pb-24 pt-6 sm:px-6 md:pb-10 md:pt-7 lg:px-8">
-        {isDemoCheck && (
+        {/* DEMO STRUCTURAL CHECK BANNER */}
+        {evaluation.source === "local_check" && (
           <Notice tone="caution">
             Demo check only. This looks at structure, not legal correctness.
           </Notice>
         )}
-        {!evaluation && (
-          <Notice tone="info">
-            This answer has not been graded. Your text is below. Grade it when you are ready.
-          </Notice>
-        )}
-        {questionState.status === "not_found" && (
-          <Notice tone="info">The question for this answer is no longer available.</Notice>
-        )}
-        {questionState.status === "error" && (
-          <Notice
-            onRetry={questionState.error.retryable ? questionState.retry : undefined}
-          >
-            {questionState.error.message}
-          </Notice>
-        )}
 
         {/* 4-PILLAR ALAC DIAGNOSTIC CARDS */}
-        {evaluation && (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {pillars.map((pillar) => {
             const item = evaluation[pillar.key];
@@ -504,10 +644,7 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             const isAlert = item.status === "MISSING";
             const isCaution = item.status === "NEEDS_WORK";
             return (
-              <div
-                key={pillar.key}
-                className="apple-card p-5"
-              >
+              <div key={pillar.key} className="apple-card p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     {pillar.label}
@@ -517,8 +654,8 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                       item.status === "PASS"
                         ? "bg-[var(--status-pass-bg)] text-status-pass"
                         : isCaution
-                        ? "bg-[var(--status-caution-bg)] text-status-caution"
-                        : "bg-[var(--status-alert-bg)] text-status-alert"
+                          ? "bg-[var(--status-caution-bg)] text-status-caution"
+                          : "bg-[var(--status-alert-bg)] text-status-alert"
                     }`}
                   >
                     {item.status === "PASS" ? (
@@ -544,8 +681,8 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                       isAlert
                         ? "bg-status-alert"
                         : isCaution
-                        ? "bg-status-caution"
-                        : "bg-accent-primary"
+                          ? "bg-status-caution"
+                          : "bg-accent-primary"
                     }`}
                     style={{ width: `${pct}%` }}
                   />
@@ -572,10 +709,8 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             );
           })}
         </section>
-        )}
 
         {/* MATERIAL FACTS + COMPARISON PANEL */}
-        {evaluation && (
         <section className="grid gap-6 lg:grid-cols-2">
           {/* Material Facts X-Ray */}
           <div className="apple-card p-6">
@@ -604,15 +739,11 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                     </div>
                   </div>
                 ))
-              ) : evaluation.application.spotted_facts.length > 0 ? (
+              ) : (
                 <div className="flex items-center gap-2 rounded-[4px] bg-[var(--status-pass-bg)] p-3 text-xs font-medium text-status-pass">
                   <CheckCircle2 size={14} /> Every flagged material fact was
                   addressed.
                 </div>
-              ) : (
-                <p className="text-xs text-ink-secondary">
-                  No material facts were listed for this answer.
-                </p>
               )}
 
               {evaluation.application.spotted_facts.map((fact) => (
@@ -620,7 +751,10 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                   key={fact}
                   className="flex items-start gap-2 rounded-[4px] border border-border-default bg-canvas p-2.5 text-xs text-ink-secondary"
                 >
-                  <Check size={13} className="mt-0.5 shrink-0 text-status-pass" />
+                  <Check
+                    size={13}
+                    className="mt-0.5 shrink-0 text-status-pass"
+                  />
                   <span>{fact}</span>
                 </div>
               ))}
@@ -641,24 +775,35 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default pb-3">
                 <div className="apple-segmented inline-flex gap-0.5 text-xs">
-                  {tabs.map((tab) => {
-                    const active = current.id === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`min-h-[44px] px-3 py-1 text-[11px] transition-all duration-200 ease-apple sm:min-h-0 ${
-                          active
-                            ? "apple-segmented-thumb font-semibold"
-                            : "rounded-[7px] font-medium text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
+                  {(
+                    [
+                      { id: "rewrite", label: "Examiner Rewrite", show: true },
+                      {
+                        id: "reference",
+                        label: referenceLabel,
+                        show: hasReferenceTab,
+                      },
+                      { id: "yours", label: "Your Draft", show: true },
+                    ] as const
+                  )
+                    .filter((tab) => tab.show)
+                    .map((tab) => {
+                      const active = effectiveTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`px-3 py-1 text-[11px] transition-all duration-200 ease-apple ${
+                            active
+                              ? "apple-segmented-thumb font-semibold"
+                              : "rounded-[7px] font-medium text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
                 </div>
 
                 <button
@@ -671,10 +816,12 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
                 </button>
               </div>
 
-              {current.id === "suggested" && isAiModel && (
-                <p className="mt-4 text-[11px] font-medium text-ink-muted">
-                  AI study answer. Not an official Supreme Court answer.
-                </p>
+              {effectiveTab === "reference" && !hasSuggestedAnswer && (
+                <div className="mt-4">
+                  <Notice tone="info">
+                    AI study answer. Not an official Supreme Court answer.
+                  </Notice>
+                </div>
               )}
 
               <p className="serif mt-5 whitespace-pre-wrap text-[16px] leading-[1.85] text-ink">
@@ -703,18 +850,18 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             )}
           </div>
         </section>
-        )}
 
         {/* REWRITE & RE-GRADE STUDIO */}
         <section className="apple-card p-6">
           <div className="flex flex-col justify-between gap-2 border-b border-border-default pb-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="serif text-lg font-medium text-ink">
-                Rewrite &amp; Re-grade
+                Rewrite and re-grade
               </h2>
               <p className="text-xs text-ink-secondary">
-                Add the missed facts and controlling articles. The new grade is
-                saved separately and this one stays as it is.
+                Integrate missed material facts and controlling statutory
+                articles. Re-grading saves a new attempt and keeps your original
+                score intact for comparison.
               </p>
             </div>
             <span className="font-mono-tabular text-xs text-ink-muted">
@@ -722,69 +869,83 @@ function ReviewReport({ userId, attempt }: { userId: string | null; attempt: Exa
             </span>
           </div>
 
+          {regradeError && (
+            <div className="mt-4">
+              <Notice
+                tone="error"
+                onRetry={regradeError.retryable ? handleRegrade : undefined}
+                retrying={regrading}
+                retryLabel="Retry grading"
+                action={
+                  regradeError.code === "quota_exceeded" ? (
+                    <button
+                      type="button"
+                      onClick={() => openUpgrade(regradeError)}
+                      className="apple-btn-primary inline-flex min-h-[44px] items-center justify-center px-3 text-xs font-semibold sm:min-h-[34px]"
+                    >
+                      Upgrade plan
+                    </button>
+                  ) : regradeError.code === "unauthenticated" ? (
+                    <Link
+                      href={loginNextHref}
+                      className="apple-btn-primary inline-flex min-h-[44px] items-center justify-center px-3 text-xs font-semibold sm:min-h-[34px]"
+                    >
+                      Sign in
+                    </Link>
+                  ) : undefined
+                }
+              >
+                <p>{regradeError.message}</p>
+                {regradeError.code === "quota_exceeded" && regradeResetLabel && (
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    Your daily limit resets on {regradeResetLabel}. Your rewrite
+                    text is saved on this device.
+                  </p>
+                )}
+              </Notice>
+            </div>
+          )}
+
           <textarea
             value={rewrite}
-            aria-label="Revised answer"
-            spellCheck={false}
-            readOnly={regrading}
-            onChange={(e) => updateRewrite(e.target.value)}
-            className="serif mt-4 min-h-44 w-full resize-y rounded-[6px] border border-border-default bg-canvas p-4 text-[16px] leading-[1.8] text-ink outline-none focus:border-accent-legal"
+            onChange={(e) => setRewrite(e.target.value)}
+            className="serif mt-4 min-h-44 w-full resize-y rounded-[6px] border border-border-default bg-canvas p-4 text-base leading-[1.8] text-ink outline-none focus:border-accent-legal"
             placeholder="Revise your ALAC answer here..."
           />
-
-          <div className="mt-3 space-y-2">
-            {overLimit && (
-              <Notice tone="caution">
-                Your answer is longer than {LIMITS.answerChars.toLocaleString()} characters.
-                Shorten it before you submit.
-              </Notice>
-            )}
-            {saveFailed && (
-              <Notice>
-                This rewrite could not be saved on this device. Copy it somewhere safe.
-              </Notice>
-            )}
-            {failure && (
-              <ExamGradeFailure
-                failure={failure}
-                onRetry={() => void handleRegrade()}
-                onUpgrade={openUpgrade}
-                onSignIn={() => keepRewrite(rewrite)}
-                signInHref={`/login?next=${encodeURIComponent(`/review/${attempt.id}`)}`}
-              />
-            )}
-          </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => {
-                updateRewrite(attempt.answer);
-                notify("Restored last graded draft", { tone: "info" });
+                setRewrite(attempt.answer);
+                pendingRewriteIdRef.current = undefined;
+                deleteRewriteDraft(activeUserId, attempt.id);
+                notify("Restored graded draft", { tone: "info" });
               }}
               className="text-xs font-medium text-ink-muted hover:text-ink"
             >
-              Reset to last graded draft
+              Reset to graded draft
             </button>
 
             <button
               type="button"
-              disabled={regrading || overLimit}
-              onClick={() => void handleRegrade()}
-              className="apple-btn-primary inline-flex h-11 sm:h-9 items-center gap-2 px-4 text-xs font-semibold disabled:opacity-60"
+              disabled={regrading}
+              onClick={handleRegrade}
+              className="apple-btn-primary inline-flex min-h-[44px] items-center gap-2 px-4 text-xs font-semibold disabled:opacity-60 sm:min-h-[36px]"
             >
-              <RotateCcw
-                size={13}
-                className={regrading ? "animate-spin" : ""}
-              />
-              {regrading ? "Re-grading…" : evaluation ? "Re-grade rewrite" : "Grade answer"}
+              {regrading ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <RotateCcw size={13} />
+              )}
+              {regrading ? "Re-grading..." : "Re-grade rewrite"}
               {!regrading && <ArrowRight size={13} />}
             </button>
           </div>
         </section>
       </div>
 
-      {regrading && <GradingLoadingPanel />}
+      {regrading && <GradingLoadingPanel title="Grading your rewrite" />}
 
       <CodalDrawer
         open={codalsOpen}
