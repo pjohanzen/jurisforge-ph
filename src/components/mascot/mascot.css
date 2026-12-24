@@ -1,0 +1,77 @@
+/* Codal Cat subtle Apple-calibrated motion utilities */
+@keyframes codal-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes codal-hop {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-7px) scale(1.04);
+  }
+  65% {
+    transform: translateY(0px) scale(0.97);
+  }
+}
+
+@keyframes codal-working {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.02);
+  }
+}
+
+@keyframes codal-cue-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.96);
+  }
+}
+
+.codal-cat-float {
+  animation: codal-float 3.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.codal-cat-hop {
+  animation: codal-hop 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.codal-cat-working {
+  animation: codal-working 1.8s ease-in-out infinite;
+}
+
+.codal-cue-rise {
+  animation: codal-cue-rise 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codal-cat-float,
+  .codal-cat-hop,
+  .codal-cat-working,
+  .codal-cue-rise {
+    animation: none !important;
+  }
+}

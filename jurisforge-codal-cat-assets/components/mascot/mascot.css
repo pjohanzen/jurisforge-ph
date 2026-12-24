@@ -1,0 +1,53 @@
+/* Codal Cat subtle Apple-calibrated motion utilities */
+@keyframes codal-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes codal-hop {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  35% {
+    transform: translateY(-7px) scale(1.03);
+  }
+  65% {
+    transform: translateY(0px) scale(0.98);
+  }
+}
+
+@keyframes codal-nudge {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-2.5deg);
+  }
+  75% {
+    transform: rotate(2.5deg);
+  }
+}
+
+.codal-cat-float {
+  animation: codal-float 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.codal-cat-hop {
+  animation: codal-hop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.codal-cat-working {
+  animation: codal-nudge 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codal-cat-float,
+  .codal-cat-hop,
+  .codal-cat-working {
+    animation: none !important;
+  }
+}

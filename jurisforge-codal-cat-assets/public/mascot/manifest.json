@@ -1,0 +1,92 @@
+{
+  "name": "Codal Cat",
+  "version": "1.0.0",
+  "app": "JurisForge PH",
+  "format": {
+    "pngSize": 512,
+    "webpSize": 512,
+    "animatedSize": 256,
+    "transparent": true,
+    "darkModeSafe": true
+  },
+  "states": {
+    "idle": {
+      "label": "Idle / Peeking over Codal",
+      "png": "/mascot/png/idle.png",
+      "webp": "/mascot/webp/idle.webp",
+      "animatedWebp": "/mascot/animated/idle-bob.webp",
+      "animatedGif": "/mascot/animated/idle-bob.gif",
+      "usage": "Default quiet companion in Overview header or Practice Lab empty state",
+      "sampleLines": [
+        "Ready for a quick 12-minute Bar drill?",
+        "Answer squarely in sentence one.",
+        "Spot every material fact in the prompt."
+      ]
+    },
+    "welcome": {
+      "label": "Welcome / Greeting",
+      "png": "/mascot/png/welcome.png",
+      "webp": "/mascot/webp/welcome.webp",
+      "usage": "First-time greeting, onboarding modal, or study session start",
+      "sampleLines": [
+        "Welcome back, Counsel. Pick a subject to start.",
+        "Small daily drills beat cramming."
+      ]
+    },
+    "generating": {
+      "label": "Generating Study Pack / Hypothetical",
+      "png": "/mascot/png/generating.png",
+      "webp": "/mascot/webp/generating.webp",
+      "animatedWebp": "/mascot/animated/generating-loop.webp",
+      "animatedGif": "/mascot/animated/generating-loop.gif",
+      "usage": "Loading state while Practice Lab generates doctrines, flashcards, or SC-style hypos",
+      "sampleLines": [
+        "Cross-checking QuAMTO recurring doctrines...",
+        "Drafting an SC Bar-style factual scenario...",
+        "Pulling codal elements and exceptions..."
+      ]
+    },
+    "exam-mode": {
+      "label": "Exam Mode (Focused)",
+      "png": "/mascot/png/exam-mode.png",
+      "webp": "/mascot/webp/exam-mode.webp",
+      "usage": "Static non-distracting icon during timed exams (keep motionless during countdown)",
+      "sampleLines": [
+        "Timer running. Stay categorical and concise."
+      ]
+    },
+    "analyzing": {
+      "label": "Analyzing ALAC Essay",
+      "png": "/mascot/png/analyzing.png",
+      "webp": "/mascot/webp/analyzing.webp",
+      "usage": "Loading state while ALAC X-Ray grades an essay submission",
+      "sampleLines": [
+        "Checking Categorical Answer & Legal Basis...",
+        "Mapping prompt facts to legal elements...",
+        "Verifying Philippine statutory basis..."
+      ]
+    },
+    "late-night": {
+      "label": "Late-Night Study (10 PM \u2013 4 AM)",
+      "png": "/mascot/png/late-night.png",
+      "webp": "/mascot/webp/late-night.webp",
+      "usage": "Auto-triggers during late-night Bar review sessions (22:00\u201304:00 local time)",
+      "sampleLines": [
+        "Late-night Bar grind. One more drill, then rest.",
+        "Hydrate and check your weakest ALAC pillar."
+      ]
+    },
+    "passed": {
+      "label": "Passed (75%+ GWA / Deck Cleared)",
+      "png": "/mascot/png/passed.png",
+      "webp": "/mascot/webp/passed.webp",
+      "animatedWebp": "/mascot/animated/passed-hop.webp",
+      "animatedGif": "/mascot/animated/passed-hop.gif",
+      "usage": "Celebration state when scoring >= 75% on an essay or finishing a Practice Lab flashcard deck",
+      "sampleLines": [
+        "Bar-ready answer! Keep that 75%+ pace.",
+        "Deck cleared. Solid doctrinal recall!"
+      ]
+    }
+  }
+}

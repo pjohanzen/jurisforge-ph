@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# next / build output
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# env — never commit real keys
+.env
+.env.*
+!.env.example
+
+# test / QA output
+coverage/
+test-results/
+playwright-report/
+
+# raw source PDFs for the corpus importers (large, may be licensed)
+data/raw/
+
+# agent scratch
+.superpowers/
+
+# misc
+.DS_Store
+*.log
+.vercel
