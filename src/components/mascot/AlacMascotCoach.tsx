@@ -29,7 +29,7 @@ export interface SelectedAlacPillar {
 interface AlacMascotCoachProps {
   selectedPillar: SelectedAlacPillar;
   isWeakest: boolean;
-  projectedGwa: number;
+  projectedGwa: number | null;
 }
 
 const PET_TIPS_BY_PILLAR: Record<SelectedAlacPillar["key"], string[]> = {
@@ -125,7 +125,7 @@ export function AlacMascotCoach({
       return `We're ${gap}% shy of 75% on ${selectedPillar.shortLabel}. ${selectedPillar.advice}`;
     }
     if (selectedPillar.pct >= 85) {
-      return `${selectedPillar.shortLabel} is Bar-ready at ${selectedPillar.pct}% (${selectedPillar.score.toFixed(1)}/${selectedPillar.max}). Keep locking this standard in${projectedGwa < 75 ? " while we lift your weaker pillars." : "."}`;
+      return `${selectedPillar.shortLabel} is Bar-ready at ${selectedPillar.pct}% (${selectedPillar.score.toFixed(1)}/${selectedPillar.max}). Keep locking this standard in${(projectedGwa ?? 0) < 75 ? " while we lift your weaker pillars." : "."}`;
     }
     return selectedPillar.advice;
   }, [petTipIndex, isWeakest, selectedPillar, projectedGwa]);

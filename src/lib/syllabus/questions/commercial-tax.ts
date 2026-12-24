@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@/types/exam";
 
-const CUTOFF_LABEL = "June 30, 2025 SC Bar Cut-Off";
+const CUTOFF_LABEL = "June 30, 2026 SC Bar Cut-Off";
 
 export const commercialTaxExtraQuestions: ExamQuestion[] = [
   {
@@ -12,7 +12,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. 11232 (RCC) Sec. 130",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 11232 (RCC) Sec. 130",
     timeLimitSeconds: 720,
     factPattern:
       "Marco incorporated Solis Logistics, OPC, a single-stockholder trucking corporation in Cebu City, with an initial paid-up capital of ₱100,000. Over two years, Marco deposited all freight payments from clients directly into his personal savings account, mortgaged company trucks to secure his personal housing loan, and failed to maintain separate corporate books of account. When Solis Logistics defaulted on ₱3,200,000 worth of diesel fuel delivered on credit by Visayas Petroleum Corp., the supplier sued both the corporation and Marco personally. Marco argued in his answer that the corporation enjoys a separate juridical personality and that the supplier failed to prove fraud on his part. At trial, Marco presented no evidence that the corporation was adequately financed or that his personal assets were kept independent of the corporation's property.",
@@ -43,7 +45,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. 11232 Secs. 22, 35(k) & 44; Apparent Authority",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 11232 Secs. 22, 35(k) & 44; Apparent Authority",
     timeLimitSeconds: 720,
     factPattern:
       "The Articles of Incorporation of Bukidnon Fresh Foods Corp. state that its primary purpose is the processing and sale of canned fruits. To curb recurring third-party shipping delays, its Board of Directors unanimously approved in good faith the purchase of three refrigerated delivery trucks after reviewing financial projections, although a subsequent fuel-price surge caused the trucking unit to incur losses. Separately, the company's Operations Manager—whom the Board had knowingly allowed for four years to sign recurring packaging-supply contracts on behalf of the company without prior board resolutions—executed a ₱2,000,000 carton-supply contract with Mindanao Box Co. Aggrieved by the losses, minority stockholder Elena sued the directors personally to annul the truck purchase as outside the company's stated purpose and to recover the losses, while Bukidnon Fresh Foods refused to pay Mindanao Box Co. because the Operations Manager had no board resolution.",
@@ -79,7 +83,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. 10607 (Amended Insurance Code) Secs. 26, 27 & 48",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 10607 (Amended Insurance Code) Secs. 26, 27 & 48",
     timeLimitSeconds: 720,
     factPattern:
       "On March 1, 2022, Roberto applied for a ₱5,000,000 life insurance policy with Pacific Life Assurance Corp., designating his wife, Clara, as beneficiary. In his application, Roberto answered 'No' to whether he had ever been diagnosed with a heart condition, deliberately omitting that a cardiologist had diagnosed him with severe coronary artery disease six months earlier. Pacific Life issued the policy on March 15, 2022, and Roberto religiously paid all premiums as they fell due. On May 10, 2024, Roberto suffered a fatal heart attack. When Clara filed a death claim, Pacific Life denied payment and sought to rescind the policy, presenting hospital records of Roberto's prior diagnosis and asserting that deliberate fraud vitiates consent regardless of the passage of time.",
@@ -115,14 +121,16 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · NIL Sec. 23; Samsung Construction Co. v. FEBTC",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIL Sec. 23; Samsung Construction Co. v. FEBTC",
     timeLimitSeconds: 720,
     factPattern:
       "Davao Timber Corp. maintained a current checking account with Southern Trust Bank, with its president, Arturo, as sole authorized signatory. Without Arturo's knowledge, his longtime accounting clerk, Noel, took a blank check from the unlocked drawer of Arturo's office desk, skillfully forged Arturo's signature as drawer, made the check payable to a fictitious supplier for ₱850,000, and encashed it over the counter at Southern Trust Bank. The bank teller paid the check after only a brief glance at the signature without comparing it against Arturo's specimen signature card on file. Upon receiving its monthly bank statement five days later, Davao Timber Corp. promptly notified Southern Trust Bank and demanded the recrediting of ₱850,000. Southern Trust Bank refused, contending that Davao Timber Corp.'s negligence in keeping its checkbook in an unlocked desk caused the loss.",
     questionPrompt:
       "Is Southern Trust Bank liable to recredit ₱850,000 to Davao Timber Corp.'s account? Explain.",
     suggestedAnswer:
-      "Yes, Southern Trust Bank is liable to recredit ₱850,000 to Davao Timber Corp.'s account. Under Section 23 of the Negotiable Instruments Law, a forged signature is wholly inoperative, and no right to retain the instrument, give a discharge therefor, or enforce payment can be acquired through or under such signature, unless the party against whom it is sought to enforce such right is precluded from setting up the forgery. As settled in Samsung Construction Co. Philippines, Inc. v. Far East Bank and Trust Co. and BPI v. Casa Montessori Internationale, a drawee bank is bound to know the genuine signature of its depositor, and because the banking business is imbued with public interest, banks are required to exercise extraordinary diligence—the highest degree of care—in verifying signatures before honoring checks. Here, the teller failed to compare the forged signature against Arturo's specimen signature card, which was the proximate cause of the erroneous payment; leaving a checkbook in an unlocked office desk does not amount to such negligence as would preclude Davao Timber Corp. from setting up the forgery, especially since it promptly reported the unauthorized debit. Therefore, Southern Trust Bank must bear the loss and recredit ₱850,000.",
+      "Yes, Southern Trust Bank is liable to recredit ₱850,000 to Davao Timber Corp.'s account. Under Section 23 of the Negotiable Instruments Law, a forged signature is wholly inoperative, and no right to retain the instrument, give a discharge therefor, or enforce payment can be acquired through or under such signature, unless the party against whom it is sought to enforce such right is precluded from setting up the forgery. As settled in Samsung Construction Co. Philippines, Inc. v. Far East Bank and Trust Co. and BPI v. Casa Montessori Internationale, a drawee bank is bound to know the genuine signature of its depositor, and because the banking business is imbued with public interest, banks are required to exercise the highest degree of diligence in verifying signatures before honoring checks. Here, the teller failed to compare the forged signature against Arturo's specimen signature card, which was the proximate cause of the erroneous payment; leaving a checkbook in an unlocked office desk does not amount to such negligence as would preclude Davao Timber Corp. from setting up the forgery, especially since it promptly reported the unauthorized debit. Therefore, Southern Trust Bank must bear the loss and recredit ₱850,000.",
     controllingDoctrines: [
       {
         citation: "Negotiable Instruments Law (Act No. 2031) Sec. 23",
@@ -132,7 +140,7 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
       {
         citation: "Samsung Construction Co. Phils., Inc. v. Far East Bank & Trust Co. (G.R. No. 129015)",
         summary:
-          "Banks owe extraordinary diligence in verifying a depositor's signature against specimen cards; merely keeping a checkbook in an office drawer does not absolve the drawee bank from liability for honoring a forged check.",
+          "Banks owe the highest degree of care and diligence in honoring checks; that the forger was the drawer's own employee with unusual access does not shift the loss to the drawer absent negligence or circumstances raising estoppel.",
       },
     ],
     materialFacts: [
@@ -151,14 +159,16 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · R.A. 10142 (FRIA) Secs. 16 & 18(c)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "R.A. 10142 (FRIA) Secs. 16, 17(b) & 18(c)",
     timeLimitSeconds: 720,
     factPattern:
       "Facing severe liquidity problems, Luzon Steelworks, Inc. filed a verified petition for voluntary corporate rehabilitation before the Regional Trial Court of Makati City. On February 5, 2025, the rehabilitation court issued a Commencement Order suspending all actions or proceedings, in court or otherwise, for the enforcement of claims against Luzon Steelworks, Inc. Despite receiving notice of the Commencement Order, Metrobank proceeded with the extrajudicial foreclosure of a real estate mortgage over Luzon Steelworks' factory lot to satisfy an overdue ₱20,000,000 loan, maintaining that as a secured creditor its mortgage lien is superior and unaffected by the rehabilitation proceedings. Meanwhile, Luzon Steelworks' surety, Danilo, moved to suspend a separate collection suit filed solely against him by another unpaid creditor, arguing that he is likewise protected by the court's order.",
     questionPrompt:
       "Are Metrobank's extrajudicial foreclosure and Danilo's motion to suspend valid? Explain.",
     suggestedAnswer:
-      "No, neither Metrobank's extrajudicial foreclosure nor Danilo's motion to suspend is valid. Under Section 16 of the Financial Rehabilitation and Insolvency Act of 2010 (R.A. 10142), the Commencement Order includes a Stay or Suspension Order that suspends all actions or proceedings, in court or otherwise, for the enforcement of all claims against the debtor, and prohibits the debtor from selling, encumbering, or disposing of its properties except in the ordinary course of business; this covers both unsecured and secured creditors, including extrajudicial foreclosure proceedings, to give the distressed corporation breathing room to rehabilitate. Conversely, under Section 18(c) of R.A. 10142, the Stay Order expressly does not apply to the enforcement of claims against sureties and other persons solidarily liable with the debtor. Here, Metrobank violated the Stay Order by proceeding with extrajudicial foreclosure over Luzon Steelworks' factory lot, rendering the foreclosure void, whereas Danilo, as a surety solidarily liable with the debtor, cannot invoke the Stay Order to halt the collection suit filed against him.",
+      "No, neither Metrobank's extrajudicial foreclosure nor Danilo's motion to suspend is valid. Under Section 16 of the Financial Rehabilitation and Insolvency Act of 2010 (R.A. 10142), the Commencement Order includes a Stay or Suspension Order that suspends all actions or proceedings, in court or otherwise, for the enforcement of all claims against the debtor, and prohibits the debtor from selling, encumbering, or disposing of its properties except in the ordinary course of business; this covers both unsecured and secured creditors, including extrajudicial foreclosure proceedings, to give the distressed corporation breathing room to rehabilitate; under Section 17(b), extrajudicial activity to enforce a claim after the commencement date is null and void unless the Act allows it. Conversely, under Section 18(c) of R.A. 10142, the Stay Order expressly does not apply to the enforcement of claims against sureties and other persons solidarily liable with the debtor. Here, Metrobank violated the Stay Order by proceeding with extrajudicial foreclosure over Luzon Steelworks' factory lot, rendering the foreclosure void, whereas Danilo, as a surety solidarily liable with the debtor, cannot invoke the Stay Order to halt the collection suit filed against him.",
     controllingDoctrines: [
       {
         citation: "R.A. 10142 (FRIA of 2010) Sec. 16",
@@ -186,7 +196,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · NIRC Sec. 218; R.A. 1125 (as amended) Sec. 11; Sps. Pacquiao v. CTA",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIRC Sec. 218; R.A. 1125 (as amended) Sec. 11; Sps. Pacquiao v. CTA",
     timeLimitSeconds: 720,
     factPattern:
       "After receiving a Final Decision on Disputed Assessment from the Commissioner of Internal Revenue for ₱18,000,000 in deficiency income and value-added taxes, Visayas Maritime Corp. timely filed a Petition for Review before the Court of Tax Appeals. While the appeal was pending, the Bureau of Internal Revenue issued a Warrant of Distraint and Levy against the company's sole cargo vessel, which generated 90% of its operating revenues. Visayas Maritime Corp. immediately filed an urgent application before the Regional Trial Court of Iloilo City for a writ of preliminary injunction to stop the BIR from seizing the vessel, alleging irreparable injury and imminent bankruptcy. The BIR opposed the application, contending that no court has any authority whatsoever to restrain the collection of national internal revenue taxes.",
@@ -222,7 +234,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "LAW_SCHOOL",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · 1987 Const. Art. VI, Sec. 28(3); LGC Sec. 234(b); Lung Center v. Quezon City",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "1987 Const. Art. VI, Sec. 28(3); LGC Sec. 234(b); Lung Center v. Quezon City",
     timeLimitSeconds: 720,
     factPattern:
       "St. Jude Medical Foundation, a non-stock, non-profit charitable hospital in Quezon City, owns a five-story building situated on a one-hectare lot. The first three floors house charity wards, emergency rooms, and operating suites where indigent patients are treated free of charge, although paying patients are also admitted to help subsidize hospital operations. The fourth and fifth floors are leased to private physicians as commercial clinics and to a retail pharmacy chain, generating ₱4,500,000 in annual rentals that the foundation uses entirely to purchase medicines for indigent patients. The City Assessor assessed real property taxes on the entire building and lot. St. Jude protested, contending that the entire property is exempt because all revenues derived from it are devoted exclusively to charity.",
@@ -258,7 +272,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · NIRC Secs. 6(A), 13 & 228; Medicard v. CIR; CIR v. McDonald's",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIRC Secs. 6(A), 13 & 228; Medicard v. CIR; CIR v. McDonald's",
     timeLimitSeconds: 720,
     factPattern:
       "On January 10, 2024, the Regional Director of BIR Revenue Region No. 8 issued a written authority naming Revenue Officer Cruz to examine the 2022 books of account of Taguig Electronics Corp. Two months later, Revenue Officer Cruz was reassigned to another district, and the Revenue District Officer issued a Memorandum of Assignment transferring the audit to Revenue Officer Santos without obtaining any new written authority from the Commissioner of Internal Revenue or the Regional Director. After completing the examination, Revenue Officer Santos recommended a ₱12,000,000 deficiency income tax assessment. Without first sending any preliminary notice informing the taxpayer of the factual and legal bases of the proposed deficiency, the BIR immediately served a Formal Letter of Demand and Final Assessment Notice on Taguig Electronics Corp.",
@@ -293,14 +309,16 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "CURVEBALL",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · NIRC Secs. 203 & 222(a); McDonald's Phils. Realty Corp. v. CIR (2023 En Banc)",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIRC Secs. 203 & 222(a); McDonald's Phils. Realty Corp. v. CIR (2023 En Banc)",
     timeLimitSeconds: 720,
     factPattern:
-      "On April 10, 2020, Laguna Agro-Industrial Corp. filed its 2019 Annual Income Tax Return, which was due on April 15, 2020, and paid the corresponding tax. On June 20, 2023, the BIR issued a Formal Letter of Demand and Final Assessment Notice assessing deficiency income tax for taxable year 2019 based on a 12% understatement of gross sales caused by an inadvertent clerical error in recording year-end credit memos. No written waiver of the prescriptive period was ever executed by the taxpayer. When Laguna Agro-Industrial Corp. protested that the BIR's right to assess had already lapsed, the BIR countered that any misstatement in a tax return automatically extends its period to assess to ten years from discovery.",
+      "On April 10, 2019, Laguna Agro-Industrial Corp. filed its 2018 Annual Income Tax Return, which was due on April 15, 2019, and paid the corresponding tax. On June 20, 2023, the BIR issued a Formal Letter of Demand and Final Assessment Notice assessing deficiency income tax for taxable year 2018 based on a 12% understatement of gross sales caused by an inadvertent clerical error in recording year-end credit memos. No written waiver of the prescriptive period was ever executed by the taxpayer. When Laguna Agro-Industrial Corp. protested that the BIR's right to assess had already lapsed, the BIR countered that any misstatement in a tax return automatically extends its period to assess to ten years from discovery.",
     questionPrompt:
-      "Has the BIR's right to assess Laguna Agro-Industrial Corp.'s 2019 deficiency income tax prescribed? Explain.",
+      "Has the BIR's right to assess Laguna Agro-Industrial Corp.'s 2018 deficiency income tax prescribed? Explain.",
     suggestedAnswer:
-      "Yes, the BIR's right to assess the 2019 deficiency income tax has already prescribed. Under Section 203 of the NIRC, internal revenue taxes must be assessed within three (3) years after the last day prescribed by law for the filing of the return, or from the day the return was actually filed if filed beyond the deadline; a return filed earlier than the statutory deadline is deemed filed on the last day prescribed by law. While Section 222(a) provides an extraordinary ten-year assessment period from discovery in the case of a false or fraudulent return with intent to evade tax, the Supreme Court En Banc clarified in McDonald's Philippines Realty Corp. v. CIR (G.R. No. 247737, 2023) that a mere misstatement or inadvertent error does not automatically trigger the 10-year period—the BIR must prove intentional or willful falsity (or establish prima facie fraud through underdeclaration exceeding 30% under Section 248[B]) and explicitly inform the taxpayer in the assessment notice of the facts supporting the 10-year period. Here, the 3-year period began on April 15, 2020 and expired on April 15, 2023, and the 12% understatement resulted from a mere inadvertent clerical error with no waiver executed. Because the FAN was issued only on June 20, 2023, the assessment is barred by prescription and void.",
+      "Yes, the BIR's right to assess the 2018 deficiency income tax has already prescribed. Under Section 203 of the NIRC, internal revenue taxes must be assessed within three (3) years after the last day prescribed by law for the filing of the return, or from the day the return was actually filed if filed beyond the deadline; a return filed earlier than the statutory deadline is deemed filed on the last day prescribed by law. While Section 222(a) provides an extraordinary ten-year assessment period from discovery in the case of a false or fraudulent return with intent to evade tax, the Supreme Court En Banc clarified in McDonald's Philippines Realty Corp. v. CIR (G.R. No. 247737, 2023) that a mere misstatement or inadvertent error does not automatically trigger the 10-year period—the BIR must prove intentional or willful falsity (or establish prima facie fraud through underdeclaration exceeding 30% under Section 248[B]) and explicitly inform the taxpayer in the assessment notice of the facts supporting the 10-year period. Here, the 3-year period began on April 15, 2019 and expired on April 15, 2022, and the 12% understatement resulted from a mere inadvertent clerical error with no waiver executed. Because the FAN was issued only on June 20, 2023, the assessment is barred by prescription and void.",
     controllingDoctrines: [
       {
         citation: "NIRC of 1997 Secs. 203 & 222(a)",
@@ -314,8 +332,8 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
       },
     ],
     materialFacts: [
-      "2019 Annual Income Tax Return was filed on April 10, 2020 (due April 15, 2020)",
-      "FAN was issued on June 20, 2023, beyond three years from April 15, 2020",
+      "2018 Annual Income Tax Return was filed on April 10, 2019 (due April 15, 2019)",
+      "FAN was issued on June 20, 2023, beyond three years from April 15, 2019",
       "12% understatement of gross sales resulted from an inadvertent clerical error in recording credit memos",
       "No written waiver of the prescriptive period was executed",
     ],
@@ -329,7 +347,9 @@ export const commercialTaxExtraQuestions: ExamQuestion[] = [
     mode: "SC_BAR",
     difficulty: "BAR_STANDARD",
     cutOffLabel: CUTOFF_LABEL,
-    barBasis: "PH Bar & UST QuAMTO · NIRC Sec. 228; R.A. 1125 Secs. 7 & 11; Lascona Land Co. v. CIR",
+    sourceType: "PRACTICE_LAB",
+    sourceLabel: "Original practice problem",
+    barBasis: "NIRC Sec. 228; R.A. 1125 Secs. 7 & 11; Lascona Land Co. v. CIR",
     timeLimitSeconds: 720,
     factPattern:
       "On March 1, 2024, Batangas Port Services, Inc. timely filed a written administrative protest requesting reinvestigation of a Final Assessment Notice issued by the BIR, and submitted all relevant supporting documents on April 15, 2024. The Commissioner of Internal Revenue failed to act on the protest within 180 days from April 15, 2024, which lapsed on October 12, 2024. Rather than immediately elevating the case to court, Batangas Port Services elected to await the Commissioner's formal resolution. On January 10, 2025, the company received the Commissioner's Final Decision on Disputed Assessment denying its protest, and on February 3, 2025, it filed a Petition for Review with the Court of Tax Appeals. The BIR moved to dismiss the petition, arguing that the taxpayer forfeited its right to appeal by failing to file with the CTA within 30 days from October 12, 2024.",

@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter, Newsreader } from "next/font/google";
 import { AppProviders } from "@/components/AppShell";
 import { CodalCatCompanion } from "@/components/mascot/CodalCatCompanion";
-import { MascotProvider } from "@/components/mascot/MascotProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { getSiteUrl } from "@/lib/env";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -25,18 +25,22 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "Practice past Philippine Bar questions under time, get ALAC feedback on every essay, and see where you stand by subject weight.";
+
 export const metadata: Metadata = {
-  title: "JurisForge PH — Philippine Bar & Law School Exam Workbench",
-  description:
-    "Timed Philippine Bar and law school ALAC essay workbench with judicial fact highlighting and examiner diagnostics.",
+  metadataBase: new URL(getSiteUrl()),
+  title: { default: "JurisForge PH: Philippine Bar essay practice", template: "%s · JurisForge PH" },
+  description: DESCRIPTION,
   applicationName: "JurisForge PH",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "JurisForge PH",
-  },
-  formatDetection: {
-    telephone: false,
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "JurisForge PH" },
+  formatDetection: { telephone: false },
+  openGraph: {
+    type: "website",
+    siteName: "JurisForge PH",
+    title: "JurisForge PH: Philippine Bar essay practice",
+    description: DESCRIPTION,
+    images: [{ url: "/icons/maskable-512.png", width: 512, height: 512, alt: "JurisForge PH" }],
   },
 };
 
@@ -78,12 +82,10 @@ export default function RootLayout({
         className="bg-canvas text-ink antialiased selection:bg-[var(--accent-legal)]/20 selection:text-ink"
       >
         <ThemeProvider>
-          <MascotProvider>
-            <AppProviders>
-              {children}
-              <CodalCatCompanion />
-            </AppProviders>
-          </MascotProvider>
+          <AppProviders>
+            {children}
+            <CodalCatCompanion />
+          </AppProviders>
         </ThemeProvider>
       </body>
     </html>

@@ -8,21 +8,17 @@ import {
   ArrowLeft,
   ArrowRight,
   Bold,
-  CalendarClock,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Eraser,
   FilePlus2,
   Flag,
-  Gavel,
   GripHorizontal,
   GripVertical,
   Highlighter,
   Italic,
-  Layers,
   ListChecks,
   Maximize2,
   Minimize2,
@@ -40,120 +36,402 @@ import {
 } from "lucide-react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useAppFeedback } from "@/components/AppShell";
+import { useUpgrade } from "@/components/billing/UpgradeProvider";
+import { generateAttemptId } from "@/components/exam/draft-storage";
+import {
+  buildClientQuestionPayload,
+  buildFullQuestionText,
+  computeAlacChecklist,
+  countWords,
+  handlePlainTextPaste,
+  readEditorPlainText,
+  writeEditorPlainText,
+} from "@/components/exam/exam-helpers";
+import { isGradeResponse } from "@/components/exam/ExamGradeFailure";
+import { rememberQuestion } from "@/components/exam/ExamQuestionSource";
+import { ExamSourceLine } from "@/components/exam/ExamStatus";
+import { GradingLoadingPanel } from "@/components/exam/GradingLoadingPanel";
+import { HighlightedFactPattern } from "@/components/exam/HighlightedFactPattern";
+import {
+  deleteSprintDraft,
+  emptySprintItem,
+  loadSprintDraft,
+  saveSprintDraft,
+  toSprintItem,
+} from "@/components/exam/SprintDraftStorage";
+import {
+  buildSprintReport,
+  gradedAttemptFor,
+  isUuid,
+  runSprintGrading,
+  type ItemStatus,
+} from "@/components/exam/SprintGrading";
+import {
+  SprintUnavailable,
+  useSprintSession,
+  type ReadySprint,
+} from "@/components/exam/SprintSessionSource";
+import {
+  SprintFinishDialog,
+  SprintGradeStatus,
+  SprintSubmitDialog,
+  type SprintFailure,
+  type SprintItemSummary,
+} from "@/components/exam/SprintSubmission";
 import { useMascot } from "@/components/mascot/MascotProvider";
-import { ThemeToggle } from "@/components/ThemeProvider";
-import {
-  addHighlight,
-  formatTime,
-  getFallbackEvaluation,
-  tickTime,
-} from "@/lib/exam-utils";
-import {
-  modalBackdrop,
-  modalSurface,
-  springs,
-  subtleLift,
-  tapScale,
-} from "@/lib/motion";
+import { AccountUnavailableNotice } from "@/components/session/AccountUnavailableNotice";
+import { useSession } from "@/components/session/SessionProvider";
+import { ThemeCycleButton, ThemeToggle } from "@/components/ThemeProvider";
+import { Notice } from "@/components/ui/Notice";
+import { ApiError, api } from "@/lib/api/client";
+import { LIMITS } from "@/lib/contracts/api";
+import { addHighlight, formatTime } from "@/lib/exam-utils";
+import { springs, tapScale } from "@/lib/motion";
 import { useStudyStore } from "@/lib/store";
-import { getQuestion, getSpjiMeta } from "@/lib/syllabus/ph-subjects";
-import type {
-  AlacEvaluation,
-  ExamAttempt,
-  ExamQuestion,
-  HighlightColor,
-  SprintItemDraft,
-} from "@/types/exam";
+import { getSpjiMeta } from "@/lib/syllabus/ph-subjects";
+import type { HighlightColor, SprintItemDraft } from "@/lib/types/domain";
 
 interface FloatingToolbarPos {
   top: number;
   left: number;
 }
 
-function createEmptyDraft(questionId: string): SprintItemDraft {
-  return {
-    questionId,
-    answer: "",
-    scratchpad: "",
-    highlights: [],
-    flagged: false,
-  };
-}
+/** How often unsaved writing goes to the account. */
+const SERVER_SAVE_MS = 10_000;
 
-function normalizeEditorText(raw: string): string {
-  return raw === "\n" ? "" : raw;
-}
+const clockTime = () =>
+  new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-function isAlacEvaluation(value: unknown): value is AlacEvaluation {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    typeof candidate.total_score === "number" &&
-    typeof candidate.categorical_answer === "object" &&
-    candidate.categorical_answer !== null &&
-    typeof candidate.legal_basis === "object" &&
-    candidate.legal_basis !== null &&
-    typeof candidate.application === "object" &&
-    candidate.application !== null &&
-    typeof candidate.conclusion === "object" &&
-    candidate.conclusion !== null
+const toApiError = (cause: unknown) =>
+  cause instanceof ApiError
+    ? cause
+    : new ApiError({
+        code: "internal",
+        message: "We did not get a reply we could use. Please try again.",
+        status: 0,
+        retryable: true,
+      });
+
+/** The server takes only UUID attempt ids. */
+function forServer(drafts: Record<string, SprintItemDraft>) {
+  return Object.fromEntries(
+    Object.entries(drafts).map(([id, { attemptId, ...draft }]) => [
+      id,
+      isUuid(attemptId) ? { ...draft, attemptId } : draft,
+    ])
   );
 }
 
+class EarlierVersionGraded extends Error {
+  constructor(readonly questionId: string, readonly attemptId: string) {
+    super("An earlier version was already graded.");
+  }
+}
+
+/** Finds the booklet first, so the room itself always has one. */
 export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
-  const router = useRouter();
-  const { notify } = useAppFeedback();
   const { setExamMode } = useMascot();
+  const userId = useStudyStore((s) => s.activeUserId);
+  const source = useSprintSession(sprintId);
 
   useEffect(() => {
     setExamMode(true);
     return () => setExamMode(false);
   }, [setExamMode]);
 
-  const hasHydrated = useStudyStore((s) => s.hasHydrated);
-  const sprint = useStudyStore((s) =>
-    s.sprints.find((item) => item.id === sprintId)
-  );
-  const customQuestions = useStudyStore((s) => s.customQuestions);
-  const createSprintSession = useStudyStore((s) => s.createSprintSession);
-  const updateSprintSession = useStudyStore((s) => s.updateSprintSession);
-  const saveAttempt = useStudyStore((s) => s.saveAttempt);
+  if (source.state !== "ready") {
+    return <SprintUnavailable source={source} path={`/sprint/${sprintId}`} />;
+  }
 
+  if (source.sprint.status === "SUBMITTED") {
+    return (
+      <main className="grid min-h-[100dvh] place-items-center bg-canvas px-6 py-12 text-center text-ink">
+        <div className="max-w-md">
+          <h1 className="serif text-2xl font-semibold text-ink">{source.sprint.title}</h1>
+          <p className="mt-2 text-sm leading-6 text-ink-secondary">This booklet has been submitted.</p>
+          <Link
+            href={`/sprint/${sprintId}/review`}
+            className="apple-btn-primary mt-6 inline-flex min-h-[44px] items-center gap-2 px-5 text-sm font-semibold"
+          >
+            Open report card <ArrowRight size={15} />
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  // Remounting on a change of account keeps one student's text out of another's booklet.
+  return (
+    <SprintRoomInner
+      key={`${userId ?? "local"}:${sprintId}`}
+      userId={userId}
+      sprint={source.sprint}
+      questions={source.questions}
+    />
+  );
+}
+
+function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: string | null }) {
+  const router = useRouter();
+  const { notify } = useAppFeedback();
+  const { openUpgrade } = useUpgrade();
+  const { isDemo, setUsage } = useSession();
+  const attempts = useStudyStore((s) => s.attempts);
+  const updateSprintSession = useStudyStore((s) => s.updateSprintSession);
+  const sprintId = sprint.id;
+
+  // Read once, after the account is known (the loader guarantees it).
+  const [initial] = useState(() => {
+    const record = loadSprintDraft(userId, sprintId);
+    const unsynced = new Set(record?.unsynced ?? []);
+    const drafts: Record<string, SprintItemDraft> = {};
+    for (const id of sprint.questionIds) {
+      const stored = record?.drafts[id];
+      // Changes the account never confirmed are newest on this device. Demo mode confirms none.
+      drafts[id] = stored && unsynced.has(id) ? stored : toSprintItem(id, sprint.drafts[id]);
+    }
+    return {
+      drafts,
+      unsynced,
+      seconds: Math.max(
+        0,
+        Math.min(sprint.remainingSeconds, record?.remainingSeconds ?? sprint.remainingSeconds)
+      ),
+    };
+  });
+
+  const [drafts, setDrafts] = useState(initial.drafts);
+  const [remainingSeconds, setRemainingSeconds] = useState(initial.seconds);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [drafts, setDrafts] = useState<Record<string, SprintItemDraft>>({});
-  const [remainingSeconds, setRemainingSeconds] = useState(0);
-  const [initializedId, setInitializedId] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [isMobileLayout, setIsMobileLayout] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(sprint.mode === "LAW_SCHOOL");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [gradingProgressText, setGradingProgressText] = useState(
-    "Evaluating all booklet essays in parallel…"
-  );
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [progress, setProgress] = useState<Record<string, ItemStatus> | null>(null);
+  const [finishing, setFinishing] = useState(false);
+  const [failure, setFailure] = useState<SprintFailure | null>(null);
   const [fontSize, setFontSize] = useState<16 | 18 | 20>(18);
-  const [savedAt, setSavedAt] = useState<string>("Auto-saved");
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [remoteFailed, setRemoteFailed] = useState(false);
   const [activeFormats, setActiveFormats] = useState({
     bold: false,
     italic: false,
     underline: false,
   });
-  const [floatingPos, setFloatingPos] = useState<FloatingToolbarPos | null>(
-    null
-  );
+  const [floatingPos, setFloatingPos] = useState<FloatingToolbarPos | null>(null);
 
-  const editorRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const factRef = useRef<HTMLParagraphElement>(null);
   const factPaneRef = useRef<HTMLDivElement>(null);
-  const draftsRef = useRef<Record<string, SprintItemDraft>>({});
-  const remainingRef = useRef<number>(0);
-  const lastCheckpointedSecondsRef = useRef<number | null>(null);
-  const activeQuestionIdRef = useRef<string>("");
-  const submittedRef = useRef<boolean>(false);
+  const draftsRef = useRef(initial.drafts);
+  const secondsRef = useRef(initial.seconds);
+  const unsyncedRef = useRef(initial.unsynced);
+  const savingRef = useRef<Promise<void> | null>(null);
+  const saveAgainRef = useRef(false);
+  const busyRef = useRef(false);
+  /** Set once the booklet is closed, so nothing writes it back. */
+  const doneRef = useRef(false);
+  /** Set while the closing request is out, so no background save races it. */
+  const closingRef = useRef(false);
+  /** Questions changed in this room. An account copy that arrives later never replaces them. */
+  const editedRef = useRef(new Set<string>());
+  const mountedRef = useRef(true);
+  const timeUpShownRef = useRef(false);
 
-  // Responsive PanelGroup orientation below 768px
+  const safeIndex = Math.min(activeIndex, questions.length - 1);
+  const activeQuestion = questions[safeIndex];
+  const activeQuestionId = activeQuestion.id;
+  const activeDraft = drafts[activeQuestionId] ?? emptySprintItem(activeQuestionId);
+  const activeIdRef = useRef(activeQuestionId);
+  activeIdRef.current = activeQuestionId;
+
+  const sameAccount = useCallback(
+    () => useStudyStore.getState().activeUserId === userId,
+    [userId]
+  );
+
+  const persist = useCallback(() => {
+    if (doneRef.current) return;
+    const saved = saveSprintDraft(userId, sprintId, {
+      drafts: draftsRef.current,
+      remainingSeconds: secondsRef.current,
+      unsynced: [...unsyncedRef.current],
+    });
+    setSaveFailed(!saved);
+    if (saved) setSavedAt(clockTime());
+  }, [userId, sprintId]);
+
+  const pushStore = useCallback(() => {
+    if (doneRef.current || !sameAccount()) return;
+    updateSprintSession(sprintId, {
+      drafts: draftsRef.current,
+      remainingSeconds: secondsRef.current,
+    });
+  }, [sameAccount, sprintId, updateSprintSession]);
+
+  /** One request at a time. A failure never interrupts typing; it only changes the saved state. */
+  const saveRemote = useCallback((): Promise<void> => {
+    if (isDemo || doneRef.current || closingRef.current) return savingRef.current ?? Promise.resolve();
+    if (savingRef.current) {
+      saveAgainRef.current = true;
+      return savingRef.current;
+    }
+    const run = async () => {
+      do {
+        saveAgainRef.current = false;
+        if (!sameAccount() || closingRef.current || doneRef.current) return;
+        const sent = draftsRef.current;
+        const ids = [...unsyncedRef.current];
+        await api.updateSession(sprintId, {
+          drafts: forServer(sent),
+          remainingSeconds: secondsRef.current,
+        });
+        if (!sameAccount() || doneRef.current) return;
+        for (const id of ids) {
+          if (draftsRef.current[id] === sent[id]) unsyncedRef.current.delete(id);
+        }
+        setRemoteFailed(false);
+        pushStore();
+        persist();
+      } while (saveAgainRef.current);
+    };
+    savingRef.current = run()
+      .catch(() => {
+        if (sameAccount() && !doneRef.current) setRemoteFailed(true);
+      })
+      .finally(() => {
+        savingRef.current = null;
+      });
+    return savingRef.current;
+  }, [isDemo, sameAccount, sprintId, pushStore, persist]);
+
+  /** Every change to a draft goes through here, and reaches the device before anything else. */
+  const updateDrafts = useCallback(
+    (ids: string[], updater: (current: SprintItemDraft) => SprintItemDraft) => {
+      const next = { ...draftsRef.current };
+      for (const id of ids) {
+        next[id] = updater(next[id] ?? emptySprintItem(id));
+        unsyncedRef.current.add(id);
+        editedRef.current.add(id);
+      }
+      draftsRef.current = next;
+      setDrafts(next);
+      persist();
+    },
+    [persist]
+  );
+  const updateQuestionDraft = useCallback(
+    (questionId: string, updater: (current: SprintItemDraft) => SprintItemDraft) =>
+      updateDrafts([questionId], updater),
+    [updateDrafts]
+  );
+
+  /** The account copy can arrive after the room opened. It never replaces unconfirmed writing. */
+  useEffect(() => {
+    let changed = false;
+    const next = { ...draftsRef.current };
+    for (const id of sprint.questionIds) {
+      const incoming = sprint.drafts[id];
+      if (
+        !incoming ||
+        incoming === next[id] ||
+        unsyncedRef.current.has(id) ||
+        editedRef.current.has(id)
+      ) {
+        continue;
+      }
+      const merged = toSprintItem(id, incoming);
+      if (!merged.attemptId && merged.answer === next[id]?.answer && next[id]?.attemptId) {
+        merged.attemptId = next[id].attemptId;
+      }
+      if (JSON.stringify(merged) === JSON.stringify(next[id])) continue;
+      next[id] = merged;
+      changed = true;
+    }
+    if (!changed) return;
+    draftsRef.current = next;
+    setDrafts(next);
+    const editor = editorRef.current;
+    const answer = next[activeIdRef.current]?.answer ?? "";
+    if (editor && readEditorPlainText(editor) !== answer) writeEditorPlainText(editor, answer);
+    persist();
+  }, [sprint.drafts, sprint.questionIds, persist]);
+
+  const attachEditor = useCallback((node: HTMLDivElement | null) => {
+    editorRef.current = node;
+    if (node && !node.textContent) {
+      writeEditorPlainText(node, draftsRef.current[activeIdRef.current]?.answer ?? "");
+    }
+  }, []);
+
+  function replaceAnswer(questionId: string, answer: string) {
+    updateQuestionDraft(questionId, (curr) => ({ ...curr, answer }));
+    if (activeIdRef.current === questionId) writeEditorPlainText(editorRef.current, answer);
+  }
+
+  useEffect(() => {
+    if (remainingSeconds % 5 !== 0) return;
+    persist();
+    pushStore();
+  }, [remainingSeconds, persist, pushStore]);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (unsyncedRef.current.size > 0) void saveRemote();
+    }, SERVER_SAVE_MS);
+    return () => clearInterval(id);
+  }, [saveRemote]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const flush = () => {
+      persist();
+      pushStore();
+      if (unsyncedRef.current.size > 0) void saveRemote();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      mountedRef.current = false;
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [persist, pushStore, saveRemote]);
+
+  // Counts down to a deadline: a throttled background tab cannot gain time.
+  const running = !paused && !confirmOpen && !finishOpen && !progress && !finishing;
+  useEffect(() => {
+    if (!running) return;
+    const deadline = Date.now() + secondsRef.current * 1000;
+    const sync = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      secondsRef.current = left;
+      setRemainingSeconds(left);
+    };
+    const id = setInterval(sync, 500);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", sync);
+      sync();
+    };
+  }, [running]);
+
+  useEffect(() => {
+    if (remainingSeconds !== 0 || timeUpShownRef.current || progress) return;
+    timeUpShownRef.current = true;
+    setConfirmOpen(true);
+  }, [remainingSeconds, progress]);
+
+  // Side by side above 768px, stacked below
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const sync = () => setIsMobileLayout(mq.matches);
@@ -162,225 +440,235 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Keyboard shortcut: Cmd/Ctrl + Shift + F toggles Focus Mode
+  function toggleFocusMode() {
+    notify(focusMode ? "Focus Mode off" : "Focus Mode on (⌘⇧F to exit)", { tone: "info" });
+    setFocusMode(!focusMode);
+  }
+  const toggleFocusRef = useRef(toggleFocusMode);
+  toggleFocusRef.current = toggleFocusMode;
+
   useEffect(() => {
-    function handleFocusShortcut(e: KeyboardEvent) {
+    function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        setFocusMode((prev) => {
-          const next = !prev;
-          notify(
-            next
-              ? "Focus Mode enabled (⌘⇧F to exit)"
-              : "Focus Mode disabled",
-            { tone: "info" }
-          );
-          return next;
-        });
+        toggleFocusRef.current();
       }
     }
-    window.addEventListener("keydown", handleFocusShortcut);
-    return () => window.removeEventListener("keydown", handleFocusShortcut);
-  }, [notify]);
-
-  // Initialize local session state once per sprintId
-  useEffect(() => {
-    if (!sprint) return;
-    if (initializedId === sprint.id) return;
-
-    const initialDrafts: Record<string, SprintItemDraft> = {};
-    sprint.questionIds.forEach((qid) => {
-      const existing = sprint.drafts[qid];
-      initialDrafts[qid] = existing
-        ? {
-            questionId: qid,
-            answer: existing.answer ?? "",
-            scratchpad: existing.scratchpad ?? "",
-            highlights: Array.isArray(existing.highlights)
-              ? existing.highlights
-              : [],
-            flagged: Boolean(existing.flagged),
-            attemptId: existing.attemptId,
-          }
-        : createEmptyDraft(qid);
-    });
-
-    draftsRef.current = initialDrafts;
-    remainingRef.current = sprint.remainingSeconds;
-    lastCheckpointedSecondsRef.current = sprint.remainingSeconds;
-    submittedRef.current = sprint.status === "SUBMITTED";
-
-    setDrafts(initialDrafts);
-    setRemainingSeconds(sprint.remainingSeconds);
-    setActiveIndex(0);
-    setPaused(false);
-    setGuideOpen(sprint.mode === "LAW_SCHOOL");
-    setInitializedId(sprint.id);
-    setSavedAt("Booklet ready");
-  }, [sprint, initializedId]);
-
-  const questions: ExamQuestion[] = useMemo(() => {
-    if (!sprint) return [];
-    return sprint.questionIds.map((qid) => getQuestion(qid, customQuestions));
-  }, [sprint, customQuestions]);
-
-  const safeIndex =
-    questions.length > 0
-      ? Math.min(Math.max(activeIndex, 0), questions.length - 1)
-      : 0;
-  const activeQuestion: ExamQuestion | undefined = questions[safeIndex];
-  const activeQuestionId = activeQuestion?.id ?? "";
-  activeQuestionIdRef.current = activeQuestionId;
-
-  const activeDraft: SprintItemDraft = useMemo(() => {
-    if (!activeQuestionId) return createEmptyDraft("");
-    return drafts[activeQuestionId] ?? createEmptyDraft(activeQuestionId);
-  }, [drafts, activeQuestionId]);
-
-  const isSessionActive =
-    Boolean(sprint) &&
-    sprint?.status === "IN_PROGRESS" &&
-    initializedId === sprint.id;
-
-  // Keep contentEditable cleanly synced whenever activeQuestionId changes or initializes
-  useEffect(() => {
-    if (!isSessionActive || !activeQuestionId) return;
-    const targetAnswer = draftsRef.current[activeQuestionId]?.answer ?? "";
-    if (editorRef.current && editorRef.current.innerText !== targetAnswer) {
-      editorRef.current.innerText = targetAnswer;
-    }
-    setFloatingPos(null);
-    setActiveFormats({ bold: false, italic: false, underline: false });
-    if (factPaneRef.current) {
-      factPaneRef.current.scrollTop = 0;
-    }
-  }, [isSessionActive, activeQuestionId]);
-
-  // Unified countdown timer
-  useEffect(() => {
-    if (!isSessionActive || paused || confirmOpen || submitting) return;
-    const id = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        const next = tickTime(prev);
-        remainingRef.current = next;
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [isSessionActive, paused, confirmOpen, submitting]);
-
-  // Auto-open confirmation modal when unified timer reaches 00:00
-  useEffect(() => {
-    if (!isSessionActive) return;
-    if (remainingSeconds === 0 && !confirmOpen && !submitting) {
-      setConfirmOpen(true);
-      notify("Booklet time is up — ready to submit for ALAC X-Ray", {
-        tone: "info",
-      });
-    }
-  }, [isSessionActive, remainingSeconds, confirmOpen, submitting, notify]);
-
-  const activeSprintId = sprint?.id;
-
-  // Smooth debounced auto-save of drafts & remainingSeconds to Zustand store
-  useEffect(() => {
-    if (!isSessionActive || !activeSprintId || submittedRef.current) return;
-    const id = setTimeout(() => {
-      if (submittedRef.current) return;
-      lastCheckpointedSecondsRef.current = remainingRef.current;
-      updateSprintSession(activeSprintId, {
-        drafts: draftsRef.current,
-        remainingSeconds: remainingRef.current,
-      });
-      setSavedAt(
-        new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        })
-      );
-    }, 700);
-    return () => clearTimeout(id);
-  }, [drafts, isSessionActive, activeSprintId, updateSprintSession]);
-
-  // Checkpoint remainingSeconds periodically so reloads preserve accurate countdown
-  useEffect(() => {
-    if (!isSessionActive || !activeSprintId || submittedRef.current) return;
-    if (
-      remainingSeconds % 5 === 0 &&
-      lastCheckpointedSecondsRef.current !== remainingSeconds
-    ) {
-      lastCheckpointedSecondsRef.current = remainingSeconds;
-      updateSprintSession(activeSprintId, { remainingSeconds });
-    }
-  }, [remainingSeconds, isSessionActive, activeSprintId, updateSprintSession]);
-
-  // Flush unsaved changes on unmount
-  useEffect(() => {
-    const currentId = sprint?.id;
-    return () => {
-      if (currentId && !submittedRef.current && Object.keys(draftsRef.current).length > 0) {
-        updateSprintSession(currentId, {
-          drafts: draftsRef.current,
-          remainingSeconds: remainingRef.current,
-        });
-      }
-    };
-  }, [sprint?.id, updateSprintSession]);
-
-  const updateQuestionDraft = useCallback(
-    (
-      questionId: string,
-      updater: (current: SprintItemDraft) => SprintItemDraft
-    ) => {
-      setDrafts((prev) => {
-        const current = prev[questionId] ?? createEmptyDraft(questionId);
-        const updated = updater(current);
-        const next = { ...prev, [questionId]: updated };
-        draftsRef.current = next;
-        return next;
-      });
-    },
-    []
-  );
-
-  const flushActiveEditorToDrafts = useCallback((): Record<
-    string,
-    SprintItemDraft
-  > => {
-    const qid = activeQuestionIdRef.current;
-    if (!qid || !editorRef.current) return draftsRef.current;
-    const liveText = normalizeEditorText(editorRef.current.innerText);
-    const current = draftsRef.current[qid] ?? createEmptyDraft(qid);
-    if (current.answer === liveText) return draftsRef.current;
-
-    const next = {
-      ...draftsRef.current,
-      [qid]: { ...current, answer: liveText },
-    };
-    draftsRef.current = next;
-    setDrafts(next);
-    return next;
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const switchToQuestion = useCallback(
-    (nextIndex: number) => {
-      if (!sprint) return;
-      if (nextIndex < 0 || nextIndex >= sprint.questionIds.length) return;
-      if (nextIndex === safeIndex) return;
+  const gradedById = useMemo(() => {
+    const graded = new Map<string, string>();
+    for (const id of sprint.questionIds) {
+      const draft = drafts[id];
+      const attempt = draft && gradedAttemptFor(sprintId, draft, attempts);
+      if (attempt) graded.set(id, attempt.id);
+    }
+    return graded;
+  }, [sprint.questionIds, sprintId, drafts, attempts]);
 
-      const flushed = flushActiveEditorToDrafts();
-      updateSprintSession(sprint.id, {
-        drafts: flushed,
-        remainingSeconds: remainingRef.current,
+  const items: SprintItemSummary[] = questions.map((q) => ({
+    questionId: q.id,
+    subject: q.subject,
+    words: countWords(drafts[q.id]?.answer ?? ""),
+    flagged: Boolean(drafts[q.id]?.flagged),
+    graded: gradedById.has(q.id),
+  }));
+  const overLimit = items
+    .flatMap((item, i) =>
+      !item.graded && (drafts[item.questionId]?.answer.length ?? 0) > LIMITS.answerChars
+        ? [`Q${i + 1}`]
+        : []
+    )
+    .join(", ");
+
+  /** Closes the booklet. Ungraded answers stay with it and on this device. */
+  async function finishBooklet() {
+    if (doneRef.current || !sameAccount()) return;
+    setFinishing(true);
+    closingRef.current = true;
+    try {
+      await savingRef.current;
+      const finalDrafts = draftsRef.current;
+      const store = useStudyStore.getState();
+      const allGraded = sprint.questionIds.every((id) =>
+        gradedAttemptFor(sprintId, finalDrafts[id], store.attempts)
+      );
+      if (isDemo) {
+        store.updateSprintSession(sprintId, {
+          drafts: finalDrafts,
+          remainingSeconds: secondsRef.current,
+          status: "SUBMITTED",
+          submittedAt: new Date().toISOString(),
+          report: buildSprintReport(sprintId, questions, finalDrafts, store.attempts),
+        });
+      } else {
+        const response = await api.updateSession(sprintId, {
+          drafts: forServer(finalDrafts),
+          remainingSeconds: secondsRef.current,
+          status: "SUBMITTED",
+        });
+        if (response?.session?.status !== "SUBMITTED") throw new Error("The booklet was not closed.");
+        if (!sameAccount()) return;
+        unsyncedRef.current.clear();
+        store.addSession({ ...response.session, questions });
+      }
+      persist();
+      doneRef.current = true;
+      if (allGraded) deleteSprintDraft(userId, sprintId);
+      notify("Booklet submitted");
+      if (mountedRef.current) router.push(`/sprint/${sprintId}/review`);
+    } catch (cause) {
+      setFailure((prev) => ({ earlier: prev?.earlier ?? [], error: toApiError(cause) }));
+    } finally {
+      if (!doneRef.current) closingRef.current = false;
+      setFinishing(false);
+    }
+  }
+
+  async function gradeOne(questionId: string, timeSpentSeconds: number) {
+    const question = questions.find((q) => q.id === questionId)!;
+    const sent = draftsRef.current[questionId];
+    if (!sameAccount()) throw new Error("The account changed.");
+    let response;
+    try {
+      response = await api.grade({
+        attemptId: sent.attemptId!,
+        questionId,
+        question: buildClientQuestionPayload(question),
+        answer: sent.answer,
+        scratchpad: sent.scratchpad.slice(0, LIMITS.scratchpadChars),
+        highlights: sent.highlights.slice(0, LIMITS.highlights),
+        timeSpentSeconds,
+        mode: sprint.mode,
+        sessionId: isUuid(sprintId) ? sprintId : undefined,
       });
+    } catch (cause) {
+      // This id belongs to another account's attempt, so the next try needs a new one.
+      if (cause instanceof ApiError && cause.code === "conflict") {
+        updateQuestionDraft(questionId, (curr) => ({ ...curr, attemptId: undefined }));
+      }
+      throw toApiError(cause);
+    }
+    if (!isGradeResponse(response)) throw toApiError(null);
+    // The account changed while we waited. The draft stays where it was.
+    if (!sameAccount()) throw new Error("The account changed.");
 
-      window.getSelection()?.removeAllRanges();
-      setFloatingPos(null);
-      setActiveIndex(nextIndex);
-    },
-    [sprint, safeIndex, flushActiveEditorToDrafts, updateSprintSession]
-  );
+    rememberQuestion(question);
+    useStudyStore.getState().saveAttempt({ ...response.attempt, sprintId });
+    setUsage(response.usage);
+
+    if (response.attempt.answer.trim() !== sent.answer.trim()) {
+      // An earlier try had already been graded. The newer text stays as an ungraded draft.
+      updateQuestionDraft(questionId, (curr) => ({ ...curr, attemptId: undefined }));
+      throw new EarlierVersionGraded(questionId, response.attempt.id);
+    }
+  }
+
+  const secondsPerQuestion = () =>
+    Math.min(
+      6 * 3600,
+      Math.max(1, Math.round((sprint.totalTimeSeconds - secondsRef.current) / questions.length))
+    );
+
+  const ungradedIds = () => {
+    const known = useStudyStore.getState().attempts;
+    return sprint.questionIds.filter(
+      (id) => !gradedAttemptFor(sprintId, draftsRef.current[id], known)
+    );
+  };
+
+  /** Stored before any request, and reused on every retry, so nothing is graded twice. */
+  function assignAttemptIds(ids: string[]) {
+    updateDrafts(ids, (curr) => ({ ...curr, attemptId: curr.attemptId ?? generateAttemptId() }));
+    pushStore();
+  }
+
+  /** A blank answer still counts as 0, so it is scored before the booklet closes. */
+  async function finishWithoutGrading() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setFinishing(true);
+    try {
+      const blanks = ungradedIds().filter((id) => !draftsRef.current[id].answer.trim());
+      if (blanks.length > 0) {
+        assignAttemptIds(blanks);
+        for (const id of blanks) await gradeOne(id, secondsPerQuestion());
+      }
+      await finishBooklet();
+    } catch (cause) {
+      setFailure({ earlier: [], error: toApiError(cause) });
+      setFinishing(false);
+    } finally {
+      busyRef.current = false;
+    }
+  }
+
+  /** Grades only what has no grade yet, then closes the booklet when nothing is left. */
+  async function submitBooklet() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setConfirmOpen(false);
+    setFailure(null);
+
+    try {
+      const pending = ungradedIds();
+
+      if (pending.length > 0) {
+        assignAttemptIds(pending);
+        void saveRemote();
+        setProgress(Object.fromEntries(pending.map((id) => [id, "waiting" as const])));
+
+        const perQuestion = secondsPerQuestion();
+        const earlier: SprintFailure["earlier"] = [];
+        const { error } = await runSprintGrading({
+          questionIds: pending,
+          isBlank: (id) => !draftsRef.current[id].answer.trim(),
+          grade: async (id) => {
+            try {
+              await gradeOne(id, perQuestion);
+            } catch (cause) {
+              if (cause instanceof EarlierVersionGraded) {
+                earlier.push({
+                  label: `Q${sprint.questionIds.indexOf(id) + 1}`,
+                  attemptId: cause.attemptId,
+                });
+              }
+              throw cause;
+            }
+          },
+          onStatus: (id, status) => setProgress((prev) => ({ ...prev, [id]: status })),
+        });
+        setProgress(null);
+        if (!sameAccount()) return;
+        pushStore();
+
+        if (error !== undefined) {
+          const apiError = error instanceof EarlierVersionGraded ? undefined : toApiError(error);
+          setFailure({ error: apiError, earlier });
+          if (apiError?.code === "quota_exceeded") openUpgrade(apiError);
+          return;
+        }
+      }
+
+      await finishBooklet();
+    } finally {
+      setProgress(null);
+      busyRef.current = false;
+    }
+  }
+
+  function switchToQuestion(nextIndex: number) {
+    if (nextIndex < 0 || nextIndex >= questions.length || nextIndex === safeIndex) return;
+    pushStore();
+    if (unsyncedRef.current.size > 0) void saveRemote();
+    window.getSelection()?.removeAllRanges();
+    setFloatingPos(null);
+    setActiveFormats({ bold: false, italic: false, underline: false });
+    if (factPaneRef.current) factPaneRef.current.scrollTop = 0;
+    setActiveIndex(nextIndex);
+  }
 
   const refreshFormatStates = useCallback(() => {
     try {
@@ -434,7 +722,6 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
   }
 
   function selectHighlight(color: HighlightColor) {
-    if (!activeQuestionId) return;
     const selection = window.getSelection();
     if (
       !selection ||
@@ -442,9 +729,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
       selection.isCollapsed ||
       !factRef.current?.contains(selection.anchorNode)
     ) {
-      notify("Select text in the fact pattern first to highlight", {
-        tone: "info",
-      });
+      notify("Select text in the fact pattern first to highlight", { tone: "info" });
       return;
     }
 
@@ -458,410 +743,82 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
     if (!text.trim()) return;
     updateQuestionDraft(activeQuestionId, (curr) => ({
       ...curr,
-      highlights: addHighlight(curr.highlights, {
-        start,
-        end: start + text.length,
-        color,
-        text,
-      }),
+      highlights: addHighlight(curr.highlights, { start, end: start + text.length, color, text }),
     }));
     selection.removeAllRanges();
     setFloatingPos(null);
   }
 
   function clearAllHighlights() {
-    if (!activeQuestionId || activeDraft.highlights.length === 0) return;
+    if (activeDraft.highlights.length === 0) return;
     const targetId = activeQuestionId;
     const backup = activeDraft.highlights;
     updateQuestionDraft(targetId, (curr) => ({ ...curr, highlights: [] }));
     notify("Highlights cleared", {
       tone: "info",
       actionLabel: "Undo",
-      onAction: () => {
-        updateQuestionDraft(targetId, (curr) => ({
-          ...curr,
-          highlights: backup,
-        }));
-      },
+      onAction: () => updateQuestionDraft(targetId, (curr) => ({ ...curr, highlights: backup })),
     });
   }
 
   function clearEditorDraft() {
-    if (!activeQuestionId || !activeDraft.answer.trim()) return;
+    if (!activeDraft.answer.trim()) return;
     const targetId = activeQuestionId;
     const backup = activeDraft.answer;
-    updateQuestionDraft(targetId, (curr) => ({ ...curr, answer: "" }));
-    if (editorRef.current) editorRef.current.innerText = "";
+    replaceAnswer(targetId, "");
     notify("Question draft cleared", {
       tone: "info",
       actionLabel: "Undo",
-      onAction: () => {
-        updateQuestionDraft(targetId, (curr) => ({ ...curr, answer: backup }));
-        if (activeQuestionIdRef.current === targetId && editorRef.current) {
-          editorRef.current.innerText = backup;
-        }
-      },
+      onAction: () => replaceAnswer(targetId, backup),
     });
   }
 
   function appendScratchpadToDraft() {
-    if (!activeQuestionId) return;
     const notes = activeDraft.scratchpad.trim();
     if (!notes) {
-      notify("Write an outline in this question's scratchpad first", {
-        tone: "info",
-      });
+      notify("Write an outline in this question's scratchpad first", { tone: "info" });
       return;
     }
-    const nextText = activeDraft.answer.trim()
-      ? `${activeDraft.answer.trim()}\n\n${notes}`
-      : notes;
-    updateQuestionDraft(activeQuestionId, (curr) => ({
-      ...curr,
-      answer: nextText,
-    }));
-    if (editorRef.current) editorRef.current.innerText = nextText;
+    replaceAnswer(
+      activeQuestionId,
+      activeDraft.answer.trim() ? `${activeDraft.answer.trim()}\n\n${notes}` : notes
+    );
     setScratchOpen(false);
-    notify("Outline appended to Q" + (safeIndex + 1) + " draft");
+    notify(`Outline appended to Q${safeIndex + 1} draft`);
   }
 
   function toggleFlagActiveQuestion() {
-    if (!activeQuestionId) return;
     const nextFlagged = !activeDraft.flagged;
-    updateQuestionDraft(activeQuestionId, (curr) => ({
-      ...curr,
-      flagged: nextFlagged,
-    }));
+    updateQuestionDraft(activeQuestionId, (curr) => ({ ...curr, flagged: nextFlagged }));
     notify(
-      nextFlagged
-        ? `Q${safeIndex + 1} flagged for review`
-        : `Flag removed from Q${safeIndex + 1}`,
+      nextFlagged ? `Q${safeIndex + 1} flagged for review` : `Flag removed from Q${safeIndex + 1}`,
       { tone: "info" }
     );
   }
 
-  function handleLaunchNewSession(kind: "SPRINT_3" | "MOCK_BAR_6") {
-    const next = createSprintSession(kind);
-    router.push(`/sprint/${next.id}`);
-  }
+  const wordCount = countWords(activeDraft.answer);
+  const alacChecklist = computeAlacChecklist(activeDraft.answer);
+  const fullQuestionText = buildFullQuestionText(activeQuestion);
+  const answeredCount = items.filter((item) => item.words > 0).length;
+  const activeGraded = gradedById.has(activeQuestionId);
+  const showStatus = !progress && (failure !== null || gradedById.size > 0);
 
-  async function handleSubmitBooklet() {
-    if (!sprint || submitting) return;
-    const finalDrafts = flushActiveEditorToDrafts();
-    const finalRemaining = remainingRef.current;
+  const saveLabel = saveFailed
+    ? "Not saved on this device"
+    : remoteFailed
+    ? "Saved on this device. Not saved to your account yet."
+    : savedAt
+    ? `Saved ${savedAt}`
+    : "Not saved yet";
 
-    setSubmitting(true);
-    setGradingProgressText(
-      `Grading all ${sprint.questionIds.length} essays in parallel with ALAC X-Ray…`
-    );
-
-    const submittedAt = new Date().toISOString();
-    const elapsedTotal = Math.max(1, sprint.totalTimeSeconds - finalRemaining);
-    const perQuestionSeconds = Math.max(
-      1,
-      Math.round(elapsedTotal / Math.max(1, sprint.questionIds.length))
-    );
-    const baseTimestamp = Date.now();
-
-    const gradedResults = await Promise.all(
-      sprint.questionIds.map(async (qid, index) => {
-        const question = getQuestion(qid, customQuestions);
-        const draft = finalDrafts[qid] ?? createEmptyDraft(qid);
-        const attemptId = `attempt-${sprint.id}-q${index + 1}-${baseTimestamp}`;
-
-        let evaluation: AlacEvaluation;
-        try {
-          const response = await fetch("/api/exam/grade", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              questionId: question.id,
-              answer: draft.answer,
-              question,
-            }),
-          });
-          if (!response.ok) {
-            evaluation = getFallbackEvaluation(
-              draft.answer,
-              question.materialFacts
-            );
-          } else {
-            const payload: unknown = await response.json();
-            evaluation = isAlacEvaluation(payload)
-              ? payload
-              : getFallbackEvaluation(draft.answer, question.materialFacts);
-          }
-        } catch {
-          evaluation = getFallbackEvaluation(
-            draft.answer,
-            question.materialFacts
-          );
-        }
-
-        const attempt: ExamAttempt = {
-          id: attemptId,
-          questionId: question.id,
-          answer: draft.answer,
-          scratchpad: draft.scratchpad,
-          highlights: draft.highlights,
-          timeSpentSeconds: perQuestionSeconds,
-          evaluation,
-          mode: sprint.mode,
-          sprintId: sprint.id,
-          createdAt: submittedAt,
-        };
-
-        return { qid, draft, attempt };
-      })
-    );
-
-    const updatedDrafts: Record<string, SprintItemDraft> = {};
-    gradedResults.forEach(({ qid, draft, attempt }) => {
-      saveAttempt(attempt);
-      updatedDrafts[qid] = {
-        ...draft,
-        attemptId: attempt.id,
-      };
-    });
-
-    submittedRef.current = true;
-    draftsRef.current = updatedDrafts;
-
-    updateSprintSession(sprint.id, {
-      drafts: updatedDrafts,
-      remainingSeconds: finalRemaining,
-      status: "SUBMITTED",
-      submittedAt,
-    });
-
-    notify("Booklet graded — opening consolidated report card");
-    router.push(`/sprint/${sprint.id}/review`);
-  }
-
-  const wordCount = useMemo(() => {
-    const trimmed = activeDraft.answer.trim();
-    return trimmed ? trimmed.split(/\s+/).length : 0;
-  }, [activeDraft.answer]);
-
-  const alacChecklist = useMemo(() => {
-    const trimmed = activeDraft.answer.trim();
-    return [
-      {
-        label: "A · Categorical Answer",
-        done: /^(yes|no|it depends|partially|generally)\b/i.test(trimmed),
-      },
-      {
-        label: "L · Philippine Legal Basis",
-        done: /(article|art\.|section|sec\.|constitution|civil code|revised penal code|labor code|rules of court|cpra|doctrine)/i.test(
-          trimmed
-        ),
-      },
-      {
-        label: "A · Fact Application",
-        done: wordCount >= 45,
-      },
-      {
-        label: "C · Crisp Conclusion",
-        done: /(therefore|thus|hence|accordingly|in conclusion|consequently)/i.test(
-          trimmed
-        ),
-      },
-    ];
-  }, [activeDraft.answer, wordCount]);
-
-  const displayFacts = useMemo(() => {
-    if (!activeQuestion) return null;
-    const fullText = `${activeQuestion.factPattern.trim()} ${activeQuestion.questionPrompt.trim()}`;
-    let cursor = 0;
-    const nodes: React.ReactNode[] = [];
-    const sorted = [...activeDraft.highlights].sort((a, b) => a.start - b.start);
-    sorted.forEach((h, i) => {
-      const safeStart = Math.max(cursor, h.start);
-      const safeEnd = Math.min(fullText.length, h.end);
-      if (safeEnd <= safeStart) return;
-      const before = fullText.slice(cursor, safeStart);
-      if (before) nodes.push(before);
-      nodes.push(
-        <mark key={`${activeQuestion.id}-${safeStart}-${i}`} className={`highlight-${h.color}`}>
-          {fullText.slice(safeStart, safeEnd)}
-        </mark>
-      );
-      cursor = safeEnd;
-    });
-    const tail = fullText.slice(cursor);
-    if (tail) nodes.push(tail);
-    return nodes;
-  }, [activeDraft.highlights, activeQuestion]);
-
-  const answeredCount = useMemo(() => {
-    if (!sprint) return 0;
-    return sprint.questionIds.filter(
-      (qid) => (drafts[qid]?.answer ?? "").trim().length > 0
-    ).length;
-  }, [sprint, drafts]);
-
-  const flaggedCount = useMemo(() => {
-    if (!sprint) return 0;
-    return sprint.questionIds.filter((qid) => Boolean(drafts[qid]?.flagged))
-      .length;
-  }, [sprint, drafts]);
-
-  // 1. Waiting for Zustand persist rehydration
-  if (!hasHydrated) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 text-ink">
-        <div className="w-full max-w-md rounded-[6px] border border-border-default bg-surface p-8 text-center">
-          <div className="mx-auto grid h-11 w-11 place-items-center rounded-[6px] border border-border-default bg-subtle text-accent-legal">
-            <Scale size={20} className="animate-pulse" />
-          </div>
-          <h1 className="serif mt-5 text-xl font-semibold text-ink">
-            Loading Examplify Booklet…
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">
-            Restoring your multi-question session and saved drafts.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  // 2. Graceful fallback when sprint session does not exist
-  if (!sprint || questions.length === 0 || !activeQuestion) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 py-12 text-ink">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={springs.smooth}
-          className="w-full max-w-lg rounded-[6px] border border-border-default bg-surface p-8 text-center sm:p-10"
-        >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-[6px] border border-border-default bg-subtle text-accent-legal">
-            <Layers size={22} />
-          </div>
-          <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-legal">
-            Examplify Multi-Question Engine
-          </p>
-          <h1 className="serif mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink">
-            Booklet Session Not Found
-          </h1>
-          <p className="mt-2.5 text-sm leading-6 text-ink-secondary">
-            This sprint URL isn&apos;t in your local study workspace yet—it may
-            have been cleared or opened directly. Launch a fresh timed booklet
-            below to begin immediately.
-          </p>
-
-          <div className="mt-7 grid gap-3 sm:grid-cols-2">
-            <motion.button
-              type="button"
-              whileHover={subtleLift}
-              whileTap={tapScale}
-              onClick={() => handleLaunchNewSession("SPRINT_3")}
-              className="flex flex-col items-start rounded-[6px] border border-border-default bg-canvas p-4 text-left transition hover:border-border-strong hover:bg-subtle"
-            >
-              <span className="font-mono-tabular inline-flex items-center gap-1.5 rounded-[4px] border border-border-default bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">
-                <Clock3 size={11} /> 36 min · 3 Qs
-              </span>
-              <span className="mt-2.5 text-sm font-semibold text-ink">
-                3-Question Bar Sprint
-              </span>
-              <span className="mt-1 text-xs text-ink-secondary">
-                High-weight Remedial, Civil &amp; Commercial set
-              </span>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              whileHover={subtleLift}
-              whileTap={tapScale}
-              onClick={() => handleLaunchNewSession("MOCK_BAR_6")}
-              className="flex flex-col items-start rounded-[6px] border border-border-strong bg-subtle p-4 text-left transition hover:border-accent-legal"
-            >
-              <span className="font-mono-tabular inline-flex items-center gap-1.5 rounded-[4px] bg-accent-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-primary-fg">
-                <Gavel size={11} /> 72 min · 6 SPJI
-              </span>
-              <span className="mt-2.5 text-sm font-semibold text-ink">
-                6-Subject Mini Mock Bar
-              </span>
-              <span className="mt-1 text-xs text-ink-secondary">
-                Full weighted SPJI Bar GWA simulation
-              </span>
-            </motion.button>
-          </div>
-
-          <div className="mt-6 flex items-center justify-center gap-4 text-xs font-medium">
-            <Link
-              href="/subjects"
-              className="inline-flex items-center gap-1.5 text-accent-legal hover:underline"
-            >
-              <ArrowLeft size={13} /> Back to Subject Library
-            </Link>
-            <span className="text-border-strong">•</span>
-            <Link
-              href="/"
-              className="text-ink-secondary hover:text-ink"
-            >
-              Dashboard
-            </Link>
-          </div>
-        </motion.div>
-      </main>
-    );
-  }
-
-  // 3. Already-submitted booklet safeguard
-  if (sprint.status === "SUBMITTED") {
-    return (
-      <main className="grid min-h-screen place-items-center bg-canvas px-6 py-12 text-ink">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={springs.smooth}
-          className="w-full max-w-lg rounded-[6px] border border-border-default bg-surface p-8 text-center sm:p-10"
-        >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-[6px] border border-status-pass/30 bg-[var(--status-pass-bg)] text-status-pass">
-            <CheckCircle2 size={24} />
-          </div>
-          <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-status-pass">
-            Booklet Submitted &amp; Graded
-          </p>
-          <h1 className="serif mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink">
-            {sprint.title}
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-ink-secondary">
-            All {sprint.questionIds.length} essays in this booklet have already
-            been graded by ALAC X-Ray. View your consolidated report card or
-            start a fresh mock bar booklet.
-          </p>
-
-          <div className="mt-7 flex flex-col gap-3">
-            <Link
-              href={`/sprint/${sprint.id}/review`}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-[6px] bg-accent-primary px-6 py-2.5 text-sm font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
-            >
-              Open Consolidated Report Card <ArrowRight size={15} />
-            </Link>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleLaunchNewSession("SPRINT_3")}
-                className="rounded-[6px] border border-border-default bg-surface px-4 py-2.5 text-xs font-medium text-ink transition hover:border-border-strong hover:bg-subtle"
-              >
-                New 3-Q Sprint
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLaunchNewSession("MOCK_BAR_6")}
-                className="rounded-[6px] border border-border-default bg-surface px-4 py-2.5 text-xs font-medium text-accent-legal transition hover:border-border-strong hover:bg-subtle"
-              >
-                New 6-Subject Mock Bar
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      </main>
-    );
-  }
+  const progressText = sprint.questionIds
+    .map((id, i) => {
+      const status = progress?.[id] ?? (gradedById.has(id) ? "graded" : "waiting");
+      const word = status === "failed" ? "not graded yet" : status;
+      return `Q${i + 1} ${word}`;
+    })
+    .join(" · ");
+  const gradedPct = (gradedById.size / questions.length) * 100;
 
   const spjiMeta = getSpjiMeta(activeQuestion.spjiSubjectId);
   const timerStateClass =
@@ -872,31 +829,32 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
       : "border-border-default bg-subtle text-ink";
 
   return (
-    <main className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
+    <main className="flex h-[100dvh] flex-col overflow-hidden bg-canvas text-ink">
       {/* EXAMPLIFY MULTI-QUESTION TOP BAR */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-border-default bg-surface px-3.5 sm:px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-border-default bg-surface px-2 sm:gap-2.5 sm:px-5">
         {/* Left: Exit + Session Title Badge */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           {!focusMode && (
             <>
               <Link
                 href="/subjects"
-                className="flex shrink-0 items-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-subtle hover:text-ink"
+                className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-subtle hover:text-ink sm:min-h-0 sm:min-w-0"
                 title="Exit booklet to subject library"
+                aria-label="Exit booklet"
               >
-                <ArrowLeft size={15} />
+                <ArrowLeft size={15} aria-hidden="true" />
                 <span className="hidden items-center gap-1.5 md:inline-flex">
-                  <Scale size={14} className="text-accent-legal" />
+                  <Scale size={14} className="text-accent-legal" aria-hidden="true" />
                   <span>Exit</span>
                 </span>
               </Link>
 
-              <div className="h-5 w-px shrink-0 bg-border-default" />
+              <div className="hidden h-5 w-px shrink-0 bg-border-default sm:block" />
             </>
           )}
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="hidden items-center gap-1.5 sm:flex">
               <span
                 className={`inline-flex shrink-0 items-center rounded-[4px] border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                   sprint.kind === "MOCK_BAR_6"
@@ -912,18 +870,21 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 </span>
               )}
             </div>
-            {!focusMode && (
-              <p className="mt-0.5 hidden truncate text-[11px] text-ink-muted sm:block">
-                Q{safeIndex + 1} of {questions.length} · {spjiMeta.shortTitle} (
+            <h1 className="truncate font-mono-tabular text-xs font-semibold text-ink sm:mt-0.5 sm:text-[11px] sm:font-normal sm:text-ink-muted">
+              <span className="sm:hidden">
+                Q{safeIndex + 1} of {questions.length}
+              </span>
+              <span className="hidden sm:inline">
+                Question {safeIndex + 1} of {questions.length} · {spjiMeta.shortTitle} (
                 {spjiMeta.weight}%)
-              </p>
-            )}
+              </span>
+            </h1>
           </div>
         </div>
 
         {/* Center: Examplify Question Navigator Strip (Desktop) */}
         <nav
-          aria-label="Examplify question navigator"
+          aria-label="Question navigator"
           className="hidden items-center gap-1 rounded-[6px] border border-border-default bg-subtle p-1 lg:flex"
         >
           {sprint.questionIds.map((qid, idx) => {
@@ -931,7 +892,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
             const isAnswered = (draft?.answer ?? "").trim().length > 0;
             const isFlagged = Boolean(draft?.flagged);
             const isActive = idx === safeIndex;
-            const qMeta = getQuestion(qid, customQuestions);
+            const qMeta = questions[idx];
 
             return (
               <button
@@ -979,59 +940,54 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
         </nav>
 
         {/* Right: Timer, Theme, Focus Mode, Flag Toggle, Scratchpad Toggle, Submit Booklet */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Unified Countdown Timer */}
           <div
-            className={`font-mono-tabular flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium sm:text-sm ${timerStateClass}`}
+            className={`font-mono-tabular flex items-center gap-1 rounded-[4px] border px-2 py-1 text-xs font-medium sm:gap-1.5 sm:px-2.5 sm:text-sm ${timerStateClass}`}
             title={
               sprint.mode === "LAW_SCHOOL"
                 ? "Unified booklet timer (pauseable in Practice mode)"
                 : "Strict SC Bar unified booklet countdown"
             }
           >
-            <Clock3 size={14} />
+            <Clock3 size={14} className="hidden sm:inline" aria-hidden="true" />
             <span>{formatTime(remainingSeconds)}</span>
             {sprint.mode === "LAW_SCHOOL" && (
               <button
                 type="button"
                 onClick={() => setPaused((p) => !p)}
                 aria-label={paused ? "Resume timer" : "Pause timer"}
-                className="ml-0.5 rounded-[4px] p-0.5 transition hover:bg-surface"
+                className="ml-0.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] px-1 transition hover:bg-surface sm:min-h-0 sm:min-w-0 sm:p-0.5"
               >
-                {paused ? <Play size={12} /> : <Pause size={12} />}
+                {paused ? <Play size={12} aria-hidden="true" /> : <Pause size={12} aria-hidden="true" />}
               </button>
             )}
           </div>
 
           {!focusMode && (
-            <div className="hidden sm:block">
-              <ThemeToggle compact layoutGroup="sprint-theme-pill" />
-            </div>
+            <>
+              <div className="hidden sm:block xl:hidden">
+                <ThemeCycleButton />
+              </div>
+              <div className="hidden xl:block">
+                <ThemeToggle compact layoutGroup="sprint-theme-pill" />
+              </div>
+            </>
           )}
 
           {/* Focus Mode Toggle */}
           <motion.button
             type="button"
             whileTap={tapScale}
-            onClick={() => {
-              setFocusMode((prev) => {
-                const next = !prev;
-                notify(
-                  next
-                    ? "Focus Mode enabled (⌘⇧F to exit)"
-                    : "Focus Mode disabled",
-                  { tone: "info" }
-                );
-                return next;
-              });
-            }}
+            onClick={toggleFocusMode}
             aria-pressed={focusMode}
             title={
               focusMode
                 ? "Exit Focus Mode (⌘⇧F)"
                 : "Enter Focus Mode (⌘⇧F)"
             }
-            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition ${
+            aria-label={focusMode ? "Exit focus mode" : "Enter focus mode"}
+            className={`hidden items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition sm:inline-flex ${
               focusMode
                 ? "border-accent-legal bg-subtle text-accent-legal"
                 : "border-border-default bg-surface text-ink-secondary hover:border-border-strong hover:bg-subtle hover:text-ink"
@@ -1055,7 +1011,8 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                   ? "Unflag this question"
                   : "Flag this question to revisit before submitting"
               }
-              className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition ${
+              aria-label={activeDraft.flagged ? "Unflag this question" : "Flag this question"}
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition sm:min-h-0 sm:min-w-0 ${
                 activeDraft.flagged
                   ? "border-status-caution/40 bg-[var(--status-caution-bg)] text-status-caution"
                   : "border-border-default bg-surface text-ink-secondary hover:border-border-strong hover:bg-subtle hover:text-ink"
@@ -1063,9 +1020,10 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
             >
               <Flag
                 size={14}
+                aria-hidden="true"
                 fill={activeDraft.flagged ? "currentColor" : "none"}
               />
-              <span className="hidden sm:inline">
+              <span className="hidden xl:inline">
                 {activeDraft.flagged ? "Flagged" : "Flag"}
               </span>
             </motion.button>
@@ -1077,14 +1035,16 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
               type="button"
               whileTap={tapScale}
               onClick={() => setScratchOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition ${
+              aria-pressed={scratchOpen}
+              title="Toggle scratchpad"
+              className={`hidden items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition sm:inline-flex ${
                 scratchOpen
                   ? "border-accent-legal bg-subtle text-accent-legal"
                   : "border-border-default bg-surface text-ink-secondary hover:border-border-strong hover:bg-subtle hover:text-ink"
               }`}
             >
               <PanelRight size={14} />
-              <span className="hidden md:inline">Scratchpad</span>
+              <span className="hidden xl:inline">Scratchpad</span>
             </motion.button>
           )}
 
@@ -1094,13 +1054,10 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
             whileHover={{ y: -1 }}
             whileTap={tapScale}
             transition={springs.snappy}
-            onClick={() => {
-              flushActiveEditorToDrafts();
-              setConfirmOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-[6px] bg-accent-primary px-3 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:px-3.5"
+            onClick={() => setConfirmOpen(true)}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[6px] bg-accent-primary px-2.5 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:min-h-0 sm:min-w-0 sm:px-3.5"
           >
-            <Send size={13} />
+            <Send size={13} className="hidden sm:inline" aria-hidden="true" />
             <span className="hidden sm:inline">Submit Booklet</span>
             <span className="sm:hidden">Submit</span>
           </motion.button>
@@ -1108,8 +1065,8 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
       </header>
 
       {/* Mobile / Tablet Question Navigator Strip */}
-      <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-border-default bg-surface px-4 py-2 lg:hidden">
-        <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface px-3 py-1.5 sm:px-4 lg:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {sprint.questionIds.map((qid, idx) => {
             const draft = drafts[qid];
             const isAnswered = (draft?.answer ?? "").trim().length > 0;
@@ -1121,7 +1078,8 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 key={qid}
                 type="button"
                 onClick={() => switchToQuestion(idx)}
-                className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition ${
+                aria-current={isActive ? "step" : undefined}
+                className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:min-w-0 ${
                   isActive
                     ? "bg-accent-primary text-accent-primary-fg"
                     : "border border-border-default bg-subtle text-ink-secondary hover:text-ink"
@@ -1142,10 +1100,50 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
             );
           })}
         </div>
-        <span className="font-mono-tabular shrink-0 text-[11px] font-medium text-ink-muted">
-          {answeredCount}/{questions.length} answered
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="font-mono-tabular text-[11px] font-medium text-ink-muted">
+            {answeredCount}/{questions.length}
+            <span className="hidden min-[400px]:inline"> answered</span>
+          </span>
+          {!focusMode && (
+            <button
+              type="button"
+              onClick={() => setScratchOpen((v) => !v)}
+              aria-pressed={scratchOpen}
+              aria-label="Scratchpad"
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] border px-2.5 text-xs font-medium transition sm:hidden ${
+                scratchOpen
+                  ? "border-accent-legal bg-subtle text-accent-legal"
+                  : "border-border-default bg-surface text-ink-secondary"
+              }`}
+            >
+              <PanelRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
+
+      <AccountUnavailableNotice className="shrink-0 px-3 pt-2 sm:px-6" />
+      {(showStatus || saveFailed) && (
+        <div className="max-h-[40dvh] shrink-0 space-y-2 overflow-y-auto px-3 pt-2 sm:px-6">
+          {saveFailed && (
+            <Notice title="Your drafts could not be saved on this device">
+              Copy your answers somewhere safe before you leave this page.
+            </Notice>
+          )}
+          {showStatus && (
+            <SprintGradeStatus
+              items={items}
+              failure={failure}
+              finishing={finishing}
+              signInHref={`/login?next=${encodeURIComponent(`/sprint/${sprintId}`)}`}
+              onRetry={() => void submitBooklet()}
+              onFinish={() => setFinishOpen(true)}
+              onUpgrade={openUpgrade}
+            />
+          )}
+        </div>
+      )}
 
       {/* SPLIT-SCREEN EXAMPLIFY WORKSPACE */}
       <PanelGroup
@@ -1162,7 +1160,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
             ref={factPaneRef}
             onMouseUp={handleFactSelection}
             onKeyUp={handleFactSelection}
-            className="relative flex-1 overflow-y-auto px-6 py-7 sm:px-10 sm:py-9"
+            className="relative flex-1 overflow-y-auto px-4 py-5 sm:px-10 sm:py-9"
           >
             {/* Floating selection highlighter popover */}
             <AnimatePresence>
@@ -1179,7 +1177,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => selectHighlight("yellow")}
-                    className="flex items-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                   >
                     <span className="h-2 w-2 rounded-[2px] bg-[var(--hl-yellow-border)]" />
                     Fact
@@ -1188,7 +1186,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => selectHighlight("green")}
-                    className="flex items-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                   >
                     <span className="h-2 w-2 rounded-[2px] bg-[var(--hl-green-border)]" />
                     Party
@@ -1197,7 +1195,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => selectHighlight("pink")}
-                    className="flex items-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[4px] px-2 py-1 text-[11px] font-medium text-ink transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                   >
                     <span className="h-2 w-2 rounded-[2px] bg-[var(--hl-pink-border)]" />
                     Issue
@@ -1217,16 +1215,16 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {/* Reading Size Aa -/+ */}
                   <div className="flex items-center rounded-[6px] border border-border-default bg-surface p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setFontSize((s) => (s === 20 ? 18 : 16))}
                       aria-label="Decrease reading size"
-                      className="rounded-[4px] p-1.5 text-ink-secondary transition hover:bg-subtle hover:text-ink"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 text-ink-secondary transition hover:bg-subtle hover:text-ink sm:min-h-0 sm:min-w-0"
                     >
-                      <Minus size={12} />
+                      <Minus size={12} aria-hidden="true" />
                     </button>
                     <span className="px-1.5 text-[11px] font-medium text-ink-muted">
                       Aa
@@ -1235,9 +1233,9 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                       type="button"
                       onClick={() => setFontSize((s) => (s === 16 ? 18 : 20))}
                       aria-label="Increase reading size"
-                      className="rounded-[4px] p-1.5 text-ink-secondary transition hover:bg-subtle hover:text-ink"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 text-ink-secondary transition hover:bg-subtle hover:text-ink sm:min-h-0 sm:min-w-0"
                     >
-                      <Plus size={12} />
+                      <Plus size={12} aria-hidden="true" />
                     </button>
                   </div>
 
@@ -1247,44 +1245,48 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => selectHighlight("yellow")}
-                      className="rounded-[4px] p-1.5 transition hover:bg-subtle"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                       title="Highlight Facts (Yellow)"
+                      aria-label="Highlight facts in yellow"
                     >
-                      <Highlighter size={14} className="text-status-caution" />
+                      <Highlighter size={14} className="text-status-caution" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => selectHighlight("green")}
-                      className="rounded-[4px] p-1.5 transition hover:bg-subtle"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                       title="Highlight Dates & Parties (Green)"
+                      aria-label="Highlight dates and parties in green"
                     >
-                      <Highlighter size={14} className="text-status-pass" />
+                      <Highlighter size={14} className="text-status-pass" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => selectHighlight("pink")}
-                      className="rounded-[4px] p-1.5 transition hover:bg-subtle"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition hover:bg-subtle sm:min-h-0 sm:min-w-0"
                       title="Highlight Issues & Exceptions (Pink)"
+                      aria-label="Highlight issues in pink"
                     >
-                      <Highlighter size={14} className="text-status-alert" />
+                      <Highlighter size={14} className="text-status-alert" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={clearAllHighlights}
                       disabled={activeDraft.highlights.length === 0}
-                      className="rounded-[4px] p-1.5 text-ink-muted transition hover:bg-subtle hover:text-ink disabled:opacity-35"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 text-ink-muted transition hover:bg-subtle hover:text-ink disabled:opacity-35 sm:min-h-0 sm:min-w-0"
                       title="Clear highlights on this question"
+                      aria-label="Clear highlights on this question"
                     >
-                      <Eraser size={14} />
+                      <Eraser size={14} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
               </div>
 
               {/* Judicial Fact Pattern Card — Single Paragraph, Blind Issue Spotting */}
-              <div className="rounded-[6px] border border-border-default bg-surface p-7 sm:p-9">
+              <div className="rounded-[6px] border border-border-default bg-surface p-5 sm:p-9">
                 {activeDraft.flagged && (
                   <div className="mb-4 flex justify-end">
                     <span className="inline-flex items-center gap-1 rounded-[4px] border border-status-caution/40 bg-[var(--status-caution-bg)] px-2 py-0.5 text-[10px] font-semibold text-status-caution">
@@ -1293,13 +1295,15 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                   </div>
                 )}
 
-                <p
-                  ref={factRef}
-                  style={{ fontSize: `${fontSize}px` }}
-                  className="serif whitespace-pre-wrap leading-[1.85] text-ink"
-                >
-                  {displayFacts}
-                </p>
+                <div className="mb-4">
+                  <ExamSourceLine question={activeQuestion} />
+                </div>
+                <HighlightedFactPattern
+                  text={fullQuestionText}
+                  highlights={activeDraft.highlights}
+                  fontSize={fontSize}
+                  factRef={factRef}
+                />
 
                 {!focusMode && (
                   <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-4 text-xs text-ink-muted">
@@ -1335,18 +1339,18 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
 
           {/* LEFT PANE FOOTER: PREVIOUS / NEXT QUESTION NAVIGATION */}
           {!focusMode && (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-default bg-surface px-5 py-3">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border-default bg-surface px-3 py-2 sm:px-5 sm:py-3">
               <motion.button
                 type="button"
                 whileTap={tapScale}
                 disabled={safeIndex === 0}
                 onClick={() => switchToQuestion(safeIndex - 1)}
-                className="inline-flex items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] border border-border-default bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0"
               >
-                <ChevronLeft size={14} /> Previous Question
+                <ChevronLeft size={14} /> Previous<span className="hidden sm:inline"> Question</span>
               </motion.button>
 
-              <span className="font-mono-tabular text-xs font-medium text-ink-muted">
+              <span className="font-mono-tabular hidden text-xs font-medium text-ink-muted sm:inline">
                 Question {safeIndex + 1} of {questions.length}
               </span>
 
@@ -1355,19 +1359,16 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                   type="button"
                   whileTap={tapScale}
                   onClick={() => switchToQuestion(safeIndex + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:min-h-0"
                 >
-                  Next Question <ChevronRight size={14} />
+                  Next<span className="hidden sm:inline"> Question</span> <ChevronRight size={14} />
                 </motion.button>
               ) : (
                 <motion.button
                   type="button"
                   whileTap={tapScale}
-                  onClick={() => {
-                    flushActiveEditorToDrafts();
-                    setConfirmOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
+                  onClick={() => setConfirmOpen(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-1.5 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:min-h-0"
                 >
                   Review &amp; Submit <Send size={13} />
                 </motion.button>
@@ -1402,46 +1403,46 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
         >
           <div className="flex h-full flex-col">
             {/* Formatting Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-6 py-2.5">
-              <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default px-3 py-1.5 sm:px-6 sm:py-2.5">
+              <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => applyFormat("bold")}
                   aria-label="Bold"
-                  className={`rounded-[4px] p-1.5 transition ${
+                  className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition sm:min-h-0 sm:min-w-0 ${
                     activeFormats.bold
                       ? "bg-subtle text-accent-legal"
                       : "text-ink-secondary hover:bg-subtle hover:text-ink"
                   }`}
                 >
-                  <Bold size={15} />
+                  <Bold size={15} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => applyFormat("italic")}
                   aria-label="Italic"
-                  className={`rounded-[4px] p-1.5 transition ${
+                  className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition sm:min-h-0 sm:min-w-0 ${
                     activeFormats.italic
                       ? "bg-subtle text-accent-legal"
                       : "text-ink-secondary hover:bg-subtle hover:text-ink"
                   }`}
                 >
-                  <Italic size={15} />
+                  <Italic size={15} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => applyFormat("underline")}
                   aria-label="Underline"
-                  className={`rounded-[4px] p-1.5 transition ${
+                  className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 transition sm:min-h-0 sm:min-w-0 ${
                     activeFormats.underline
                       ? "bg-subtle text-accent-legal"
                       : "text-ink-secondary hover:bg-subtle hover:text-ink"
                   }`}
                 >
-                  <Underline size={15} />
+                  <Underline size={15} aria-hidden="true" />
                 </button>
 
                 <div className="mx-2 h-4 w-px bg-border-default" />
@@ -1449,9 +1450,9 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 <button
                   type="button"
                   onClick={clearEditorDraft}
-                  disabled={!activeDraft.answer.trim()}
+                  disabled={activeGraded || !activeDraft.answer.trim()}
                   title="Clear current question draft"
-                  className="inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-xs font-medium text-ink-muted transition hover:bg-subtle hover:text-ink disabled:opacity-35"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-[4px] px-2 py-1 text-xs font-medium text-ink-muted transition hover:bg-subtle hover:text-ink disabled:opacity-35 sm:min-h-0"
                 >
                   <RotateCcw size={13} /> Clear
                 </button>
@@ -1460,7 +1461,8 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                   <button
                     type="button"
                     onClick={() => setGuideOpen((v) => !v)}
-                    className={`ml-1 inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition ${
+                    aria-pressed={guideOpen}
+                    className={`ml-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-xs font-medium transition sm:min-h-0 ${
                       guideOpen
                         ? "border-accent-legal bg-subtle text-accent-legal"
                         : "border-border-default bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
@@ -1516,19 +1518,28 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
 
             {/* ContentEditable Examplify Writing Area */}
             <div
-              ref={editorRef}
-              contentEditable
+              key={activeQuestionId}
+              ref={attachEditor}
+              contentEditable={!activeGraded && !progress}
               suppressContentEditableWarning
+              role="textbox"
+              aria-multiline="true"
+              aria-readonly={activeGraded}
+              aria-label="Your answer"
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
               onInput={(e) => {
-                const nextText = normalizeEditorText(e.currentTarget.innerText);
-                updateQuestionDraft(activeQuestionId, (curr) => ({
-                  ...curr,
-                  answer: nextText,
-                }));
+                const answer = readEditorPlainText(e.currentTarget);
+                updateQuestionDraft(activeQuestionId, (curr) => ({ ...curr, answer }));
               }}
+              onPaste={(e) => {
+                const answer = handlePlainTextPaste(e, editorRef.current);
+                if (answer !== null) {
+                  updateQuestionDraft(activeQuestionId, (curr) => ({ ...curr, answer }));
+                }
+              }}
+              onDrop={(e) => e.preventDefault()}
               onKeyUp={refreshFormatStates}
               onMouseUp={refreshFormatStates}
               style={{ fontSize: `${fontSize}px` }}
@@ -1536,19 +1547,19 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
               data-placeholder={`Answer Q${safeIndex + 1} (${activeQuestion.subject}) here… Begin with a categorical Yes or No, cite controlling Philippine law, apply it to the material facts, and conclude.`}
             />
 
-            {!focusMode && (
-              <div className="flex items-center justify-between border-t border-border-default bg-canvas px-6 py-2 text-[11px] text-ink-muted">
-                <span>
-                  Examplify booklet · Q{safeIndex + 1} draft isolated · Spellcheck
-                  disabled
-                </span>
-                <span className="font-mono-tabular">
-                  {savedAt === "Booklet ready" || savedAt === "Auto-saved"
-                    ? savedAt
-                    : `Saved · ${savedAt}`}
-                </span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default bg-canvas px-6 py-2 text-[11px] text-ink-muted">
+              <span>
+                {activeGraded
+                  ? `Q${safeIndex + 1} is graded and can no longer be edited`
+                  : `Q${safeIndex + 1} · Spellcheck off`}
+              </span>
+              <span
+                aria-live="polite"
+                className={`font-mono-tabular ${saveFailed || remoteFailed ? "text-status-alert" : ""}`}
+              >
+                {saveLabel}
+              </span>
+            </div>
           </div>
         </Panel>
       </PanelGroup>
@@ -1576,13 +1587,15 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 type="button"
                 onClick={() => setScratchOpen(false)}
                 aria-label="Close scratchpad"
-                className="rounded-[4px] p-1.5 text-ink-muted transition hover:bg-subtle hover:text-ink"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[4px] p-1.5 text-ink-muted transition hover:bg-subtle hover:text-ink sm:min-h-0 sm:min-w-0"
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
             <textarea
               value={activeDraft.scratchpad}
+              aria-label="Issue scratchpad"
+              maxLength={LIMITS.scratchpadChars}
               onChange={(e) => {
                 const value = e.target.value;
                 updateQuestionDraft(activeQuestionId, (curr) => ({
@@ -1591,7 +1604,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 }));
               }}
               placeholder="A: Yes/No&#10;L: Codal article / SC doctrine&#10;A: Material facts ...&#10;C: Legal remedy ..."
-              className="h-60 w-full resize-none rounded-[6px] border border-border-default bg-canvas p-3.5 text-sm leading-relaxed text-ink outline-none placeholder:text-ink-muted focus:border-accent-legal"
+              className="h-60 w-full resize-none rounded-[6px] border border-border-default bg-canvas p-3.5 text-base leading-relaxed text-ink outline-none sm:text-sm placeholder:text-ink-muted focus:border-accent-legal"
             />
             <div className="mt-3 flex items-center justify-between gap-2">
               <button
@@ -1602,7 +1615,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                     scratchpad: "",
                   }))
                 }
-                className="text-xs font-medium text-ink-muted transition hover:text-ink"
+                className="min-h-[44px] text-xs font-medium text-ink-muted transition hover:text-ink sm:min-h-0"
               >
                 Clear notes
               </button>
@@ -1610,7 +1623,7 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
                 type="button"
                 whileTap={tapScale}
                 onClick={appendScratchpadToDraft}
-                className="inline-flex items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-2 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[6px] bg-accent-primary px-3.5 py-2 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover sm:min-h-0"
               >
                 <FilePlus2 size={13} /> Append to Q{safeIndex + 1}
               </motion.button>
@@ -1619,155 +1632,38 @@ export default function SprintExamRoom({ sprintId }: { sprintId: string }) {
         )}
       </AnimatePresence>
 
-      {/* SUBMIT BOOKLET CONFIRMATION MODAL */}
-      <AnimatePresence>
-        {confirmOpen && (
-          <motion.div
-            variants={modalBackdrop}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            onClick={() => !submitting && setConfirmOpen(false)}
-            className="fixed inset-0 z-40 grid place-items-center bg-black/45 p-5"
-          >
-            <motion.div
-              variants={modalSurface}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-[6px] border border-border-strong bg-surface p-7 shadow-lg"
-            >
-              <div className="inline-flex items-center gap-2 rounded-[4px] border border-border-default bg-subtle px-2.5 py-1 text-xs font-medium text-ink-secondary">
-                <CheckCircle2 size={14} className="text-accent-legal" /> {sprint.title}
-              </div>
-              <h2 className="serif mt-3 text-2xl font-semibold tracking-[-0.02em] text-ink">
-                Submit entire exam booklet?
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-ink-secondary">
-                All{" "}
-                <strong className="text-ink">
-                  {questions.length} questions
-                </strong>{" "}
-                will be graded in parallel across all 4 ALAC pillars
-                {sprint.kind === "MOCK_BAR_6"
-                  ? " and combined into your official weighted SPJI Bar GWA."
-                  : " and compiled into your consolidated sprint report card."}
-              </p>
 
-              {/* Booklet Summary Stats */}
-              <div className="mt-5 grid grid-cols-3 gap-2.5 rounded-[6px] border border-border-default bg-canvas p-3.5 text-center">
-                <div>
-                  <p className="font-mono-tabular text-lg font-semibold text-ink">
-                    {answeredCount} of {questions.length}
-                  </p>
-                  <p className="text-[11px] text-ink-muted">answered</p>
-                </div>
-                <div>
-                  <p
-                    className={`font-mono-tabular text-lg font-semibold ${
-                      flaggedCount > 0 ? "text-status-caution" : "text-ink"
-                    }`}
-                  >
-                    {flaggedCount}
-                  </p>
-                  <p className="text-[11px] text-ink-muted">flagged</p>
-                </div>
-                <div>
-                  <p className="font-mono-tabular text-lg font-semibold text-ink">
-                    {formatTime(remainingSeconds)}
-                  </p>
-                  <p className="text-[11px] text-ink-muted">remaining</p>
-                </div>
-              </div>
+      <SprintSubmitDialog
+        open={confirmOpen}
+        items={items}
+        timeLeft={formatTime(remainingSeconds)}
+        timeUp={remainingSeconds === 0}
+        overLimit={overLimit}
+        onClose={() => setConfirmOpen(false)}
+        onJump={(index) => {
+          setConfirmOpen(false);
+          switchToQuestion(index);
+        }}
+        onSubmit={() => void submitBooklet()}
+      />
 
-              {/* Per-Question Quick Jump Checklist */}
-              <div className="mt-4 max-h-44 space-y-1.5 overflow-y-auto pr-1">
-                {sprint.questionIds.map((qid, idx) => {
-                  const q = getQuestion(qid, customQuestions);
-                  const d = drafts[qid];
-                  const hasAnswer = (d?.answer ?? "").trim().length > 0;
-                  const isFlagged = Boolean(d?.flagged);
-                  const words = (d?.answer ?? "").trim()
-                    ? (d?.answer ?? "").trim().split(/\s+/).length
-                    : 0;
+      <SprintFinishDialog
+        open={finishOpen}
+        items={items}
+        onClose={() => setFinishOpen(false)}
+        onConfirm={() => {
+          setFinishOpen(false);
+          void finishWithoutGrading();
+        }}
+      />
 
-                  return (
-                    <button
-                      key={qid}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => {
-                        setConfirmOpen(false);
-                        switchToQuestion(idx);
-                      }}
-                      className="flex w-full items-center justify-between rounded-[6px] border border-border-default bg-canvas px-3 py-2 text-left text-xs transition hover:border-border-strong hover:bg-subtle disabled:opacity-60"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="font-mono-tabular font-semibold text-accent-legal">
-                          Q{idx + 1}
-                        </span>
-                        <span className="truncate font-medium text-ink">
-                          {q.subject}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {isFlagged && (
-                          <span className="inline-flex items-center gap-1 rounded-[4px] border border-status-caution/30 bg-[var(--status-caution-bg)] px-2 py-0.5 text-[10px] font-semibold text-status-caution">
-                            <Flag size={9} fill="currentColor" /> Flagged
-                          </span>
-                        )}
-                        <span
-                          className={`font-mono-tabular rounded-[4px] px-2 py-0.5 text-[10px] font-semibold ${
-                            hasAnswer
-                              ? "bg-[var(--status-pass-bg)] text-status-pass"
-                              : "bg-[var(--status-alert-bg)] text-status-alert"
-                          }`}
-                        >
-                          {hasAnswer ? `${words}w` : "Unanswered"}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {submitting && (
-                <div className="mt-4 flex items-center gap-2.5 rounded-[6px] border border-border-default bg-subtle px-4 py-3 text-xs font-medium text-ink">
-                  <Scale
-                    size={15}
-                    className="shrink-0 animate-pulse text-accent-legal"
-                  />
-                  <span>{gradingProgressText}</span>
-                </div>
-              )}
-
-              <div className="mt-6 flex justify-end gap-2.5">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => setConfirmOpen(false)}
-                  className="rounded-[6px] border border-border-default bg-surface px-4 py-2 text-xs font-medium text-ink transition hover:bg-subtle disabled:opacity-50"
-                >
-                  Return to Booklet
-                </button>
-                <motion.button
-                  type="button"
-                  whileTap={tapScale}
-                  disabled={submitting}
-                  onClick={handleSubmitBooklet}
-                  className="inline-flex items-center gap-2 rounded-[6px] bg-accent-primary px-5 py-2 text-xs font-medium text-accent-primary-fg transition hover:bg-accent-primary-hover disabled:opacity-60"
-                >
-                  <Send size={13} />
-                  {submitting
-                    ? "Grading Booklet…"
-                    : `Grade All ${questions.length} Answers`}
-                </motion.button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {progress && (
+        <GradingLoadingPanel
+          title={`Grading your booklet (${gradedById.size} of ${questions.length} done)`}
+          subtitle={progressText}
+          progressPct={gradedPct}
+        />
+      )}
     </main>
   );
 }

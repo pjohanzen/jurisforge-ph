@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
+import { useStudyStore } from "@/lib/store";
 import type { MascotState } from "./CodalCat";
 
 const SHOW_COMPANION_KEY = "jurisforge-show-companion";
@@ -62,7 +63,7 @@ interface MascotContextValue {
   /** Toggle or explicitly set sleep mode (persisted) */
   setIsSleeping: (sleeping: boolean) => void;
   /** Toggle or explicitly set companion visibility (persisted) */
-  setShowCompanion: (show: boolean) => void;
+  setShowCompanion: (show: boolean, options?: { syncProfile?: boolean }) => void;
   toggleCompanion: () => void;
   /** Temporarily or persistently override Codal Cat's reactive state */
   setMascotState: (next: MascotState | null, options?: SetStateOptions) => void;
@@ -107,6 +108,8 @@ function getLocalDateKey(): string {
 
 export function MascotProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const storeShowCompanion = useStudyStore((s) => s.profile.showCompanion);
+  const storeHasHydrated = useStudyStore((s) => s.hasHydrated);
 
   const [showCompanion, setShowCompanionState] = useState(true);
   const [isSleeping, setIsSleepingState] = useState(false);
@@ -185,26 +188,38 @@ export function MascotProvider({ children }: { children: React.ReactNode }) {
     }
   }, [pathname]);
 
-  const setShowCompanion = useCallback((show: boolean) => {
-    setShowCompanionState(show);
+  // Keep mascot visibility in sync with the active profile once hydrated.
+  useEffect(() => {
+    if (!storeHasHydrated) return;
+    setShowCompanionState(storeShowCompanion);
     try {
-      localStorage.setItem(SHOW_COMPANION_KEY, String(show));
+      localStorage.setItem(SHOW_COMPANION_KEY, String(storeShowCompanion));
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [storeHasHydrated, storeShowCompanion]);
 
-  const toggleCompanion = useCallback(() => {
-    setShowCompanionState((prev) => {
-      const next = !prev;
+  const setShowCompanion = useCallback(
+    (show: boolean, options?: { syncProfile?: boolean }) => {
+      setShowCompanionState(show);
       try {
-        localStorage.setItem(SHOW_COMPANION_KEY, String(next));
+        localStorage.setItem(SHOW_COMPANION_KEY, String(show));
       } catch {
         // Ignore storage errors
       }
-      return next;
-    });
-  }, []);
+      if (options?.syncProfile !== false) {
+        const state = useStudyStore.getState();
+        if (state.profile.showCompanion !== show) {
+          state.updateProfile({ showCompanion: show });
+        }
+      }
+    },
+    []
+  );
+
+  const toggleCompanion = useCallback(() => {
+    setShowCompanion(!showCompanion);
+  }, [showCompanion, setShowCompanion]);
 
   const setIsSleeping = useCallback((sleeping: boolean) => {
     setIsSleepingState(sleeping);

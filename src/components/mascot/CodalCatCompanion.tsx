@@ -102,13 +102,22 @@ export function CodalCatCompanion() {
   const tapTimesRef = useRef<number[]>([]);
   const quipIdxRef = useRef(0);
 
+  const isPublicRoute =
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/reset-password" ||
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
+    pathname.startsWith("/auth/");
+
   const isExamRoute =
     examMode ||
     pathname.startsWith("/exam/") ||
-    (pathname.startsWith("/sprint/") && !pathname.endsWith("/review"));
+    pathname === "/exam" ||
+    (pathname.startsWith("/sprint/") && !pathname.endsWith("/review")) ||
+    pathname === "/sprint";
 
   const isBelowMd = viewport.w < 768;
-  const isCompactExam = viewport.w < 1024;
   const catSize = viewport.w < 640 ? 56 : viewport.w < 1024 ? 68 : 80;
 
   const clampPos = useCallback(
@@ -269,13 +278,14 @@ export function CodalCatCompanion() {
   const isRecitCorrect =
     recitChoice !== null && recitChoice === currentRecit.answer;
 
-  // Yield automatically if disabled, unhydrated, inline cat visible, or compact active exam
+  // Yield automatically if disabled, unhydrated, inline cat visible, on public pages, or during timed exams
   if (
     !hydrated ||
     !showCompanion ||
     inlineVisible ||
     !pos ||
-    (isExamRoute && isCompactExam)
+    isPublicRoute ||
+    isExamRoute
   ) {
     return null;
   }
@@ -330,6 +340,12 @@ export function CodalCatCompanion() {
       originY: pos.y,
       moved: false,
     };
+    // Capture now, not after the first move: a quick mouse drag leaves the cat before a move reaches it.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -341,11 +357,6 @@ export function CodalCatCompanion() {
       drag.moved = true;
       setDragging(true);
       setOpen(false);
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unsupported
-      }
     }
     if (drag.moved) {
       const next = clampPos(

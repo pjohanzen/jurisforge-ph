@@ -24,6 +24,11 @@ const config: Config = {
         "status-alert": "var(--status-alert)",
         "status-caution": "var(--status-caution)",
       },
+      // Accent text needs a lighter blue than accent fills to stay readable in dark mode.
+      textColor: {
+        "accent-primary": "var(--accent-text)",
+        "accent-legal": "var(--accent-text)",
+      },
       fontFamily: {
         sans: ["var(--font-sans)", "Inter", "-apple-system", "BlinkMacSystemFont", "SF Pro Display", "sans-serif"],
         serif: ["var(--font-serif)", "Newsreader", "Georgia", "serif"],
