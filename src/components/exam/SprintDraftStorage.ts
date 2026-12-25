@@ -60,15 +60,24 @@ export function readSprintDraft(
     for (const [questionId, raw] of Object.entries(parsed.drafts)) {
       drafts[questionId] = toSprintItem(questionId, raw);
     }
+    const unsynced = Array.isArray(parsed.unsynced)
+      ? parsed.unsynced.filter((id): id is string => typeof id === "string")
+      : // An older record without a list: every draft with text is still unsent.
+        Object.values(drafts)
+          .filter(
+            (draft) =>
+              draft.answer.trim().length > 0 ||
+              draft.scratchpad.trim().length > 0 ||
+              draft.highlights.length > 0
+          )
+          .map((draft) => draft.questionId);
     return {
       drafts,
       remainingSeconds:
         typeof parsed.remainingSeconds === "number" && parsed.remainingSeconds >= 0
           ? Math.floor(parsed.remainingSeconds)
           : Number.MAX_SAFE_INTEGER,
-      unsynced: Array.isArray(parsed.unsynced)
-        ? parsed.unsynced.filter((id): id is string => typeof id === "string")
-        : [],
+      unsynced,
       ...(parsed.closed === true ? { closed: true } : {}),
     };
   } catch {

@@ -285,7 +285,7 @@ export function StudyHeader() {
                     key={href}
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`relative whitespace-nowrap rounded-[7px] px-2.5 py-1.5 text-[12.5px] transition-colors active:scale-[0.98] lg:px-3.5 lg:text-[13px] ${
+                    className={`relative inline-flex items-center justify-center whitespace-nowrap rounded-[7px] px-2.5 py-1.5 text-[12.5px] transition-colors active:scale-[0.98] lg:px-3.5 lg:text-[13px] ${
                       active
                         ? "font-semibold text-ink"
                         : "font-medium text-ink-secondary hover:text-ink"

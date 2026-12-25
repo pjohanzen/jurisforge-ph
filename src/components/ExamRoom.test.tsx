@@ -31,7 +31,7 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return {
     ...actual,
-    api: { question: vi.fn(), questions: vi.fn(), grade: vi.fn() },
+    api: { question: vi.fn(), questions: vi.fn(), grade: vi.fn(), me: vi.fn() },
   };
 });
 
@@ -76,6 +76,7 @@ const storedDraft = (userId: string | null = null, id = QUESTION_ID) =>
 beforeEach(async () => {
   stubWebStorage();
   vi.clearAllMocks();
+  vi.mocked(api.me).mockResolvedValue({ mode: "live", user: null } as never);
   window.matchMedia = vi.fn().mockReturnValue({
     matches: false,
     addEventListener: vi.fn(),

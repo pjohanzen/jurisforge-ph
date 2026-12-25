@@ -29,8 +29,9 @@ export function writeSessionMarker(userId: string | null): void {
  * so the caller shows it like any other failed request and sends nothing.
  */
 export async function isStillSignedInAs(userId: string | null): Promise<boolean> {
-  // Demo mode and signed-out visitors have no account to confuse with another.
-  if (userId === null) return true;
   const me = await api.me();
+  if (me.mode === "demo") return true;
+  // A local tab may only send while nobody is signed in on this browser.
+  if (userId === null) return me.user == null;
   return me.user?.id === userId;
 }

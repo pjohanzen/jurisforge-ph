@@ -2,6 +2,7 @@ import "server-only";
 import type { z } from "zod";
 import { LIMITS } from "@/lib/contracts/api";
 import { AppHttpError } from "./errors";
+import { isCrossSiteRequest } from "./same-origin";
 
 async function readBodyBytesWithLimit(
   request: Request,
@@ -117,84 +118,16 @@ export async function readJson<T extends z.ZodType>(
   return result.data;
 }
 
-function parseOrigin(raw: string): string | null {
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
-
-function getAllowedOrigins(request: Request): Set<string> {
-  const allowed = new Set<string>();
-
-  const requestOrigin = parseOrigin(request.url);
-  if (requestOrigin) allowed.add(requestOrigin);
-
-  const host =
-    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-    request.headers.get("host")?.trim();
-  if (host) {
-    const forwardedProto = request.headers
-      .get("x-forwarded-proto")
-      ?.split(",")[0]
-      ?.trim();
-    const urlProto = requestOrigin ? new URL(requestOrigin).protocol.replace(":", "") : "https";
-    const proto = forwardedProto || urlProto;
-    const derived = parseOrigin(`${proto}://${host}`);
-    if (derived) allowed.add(derived);
-  }
-
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (siteUrl) {
-    const parsedSite = parseOrigin(siteUrl);
-    if (parsedSite) allowed.add(parsedSite);
-  }
-
-  return allowed;
-}
-
 /**
  * Rejects cross-site mutating requests.
  * Checks Origin first; falls back to Sec-Fetch-Site (and Referer if present).
  */
 export function assertSameOrigin(request: Request): void {
-  const allowedOrigins = getAllowedOrigins(request);
-
-  const originHeader = request.headers.get("origin");
-  if (originHeader !== null) {
-    const parsed = parseOrigin(originHeader);
-    if (!parsed || !allowedOrigins.has(parsed)) {
-      throw new AppHttpError(
-        "forbidden",
-        "Cross-site requests are not allowed."
-      );
-    }
-    return;
-  }
-
-  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
-  if (secFetchSite) {
-    if (secFetchSite !== "same-origin" && secFetchSite !== "none") {
-      throw new AppHttpError(
-        "forbidden",
-        "Cross-site requests are not allowed."
-      );
-    }
-    return;
-  }
-
-  const refererHeader = request.headers.get("referer");
-  if (refererHeader) {
-    const parsedReferer = parseOrigin(refererHeader);
-    if (!parsedReferer || !allowedOrigins.has(parsedReferer)) {
-      throw new AppHttpError(
-        "forbidden",
-        "Cross-site requests are not allowed."
-      );
-    }
+  if (isCrossSiteRequest(request)) {
+    throw new AppHttpError(
+      "forbidden",
+      "Cross-site requests are not allowed."
+    );
   }
 }
 

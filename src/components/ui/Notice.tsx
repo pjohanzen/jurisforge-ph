@@ -15,6 +15,7 @@ export function Notice({
   retrying = false,
   retryLabel = "Try again",
   action,
+  layout = "inline",
 }: {
   tone?: keyof typeof TONES;
   title?: string;
@@ -23,12 +24,17 @@ export function Notice({
   retrying?: boolean;
   retryLabel?: string;
   action?: React.ReactNode;
+  /** "stacked" keeps the action below the text in narrow containers at every width. */
+  layout?: "inline" | "stacked";
 }) {
   const Icon = tone === "info" ? Info : AlertCircle;
+  const stacked = layout === "stacked";
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex flex-col gap-3 rounded-[10px] border px-3 py-2.5 text-[13px] leading-relaxed sm:flex-row sm:items-center sm:justify-between ${TONES[tone]}`}
+      className={`flex flex-col gap-3 rounded-[10px] border px-3 py-2.5 text-[13px] leading-relaxed ${
+        stacked ? "" : "sm:flex-row sm:items-center sm:justify-between"
+      } ${TONES[tone]}`}
     >
       <div className="flex min-w-0 items-start gap-2">
         <Icon size={15} className="mt-0.5 shrink-0" aria-hidden="true" />

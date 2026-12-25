@@ -12,6 +12,9 @@ const PUBLIC_EXACT_PATHS = new Set([
   "/terms",
   "/manifest.webmanifest",
   "/api/billing/paymongo/webhook",
+  "/api/health",
+  "/robots.txt",
+  "/sitemap.xml",
 ]);
 
 const PUBLIC_PREFIXES = ["/auth/", "/.well-known/"];

@@ -1,3 +1,4 @@
+import { useStudyStore } from "@/lib/store";
 import type { Highlight } from "@/lib/types/domain";
 
 export const DRAFT_STORAGE_PREFIX = "jurisforge-draft:";
@@ -313,6 +314,18 @@ export function deleteOtherVersion(
   );
 }
 
+/** Removes every kept version for one question, e.g. after the essay was deleted on the server. */
+export function deleteOtherVersionsForQuestion(
+  userId: string | null,
+  targetId: string,
+  questionId: string
+): boolean {
+  const versions = loadOtherVersions(userId, targetId);
+  const remaining = versions.filter((v) => v.questionId !== questionId);
+  if (remaining.length === versions.length) return true;
+  return writeOtherVersions(userId, targetId, remaining);
+}
+
 /**
  * Stores a one-time tab-scoped copy before redirecting to `/login` after a 401
  * so the draft survives even if the storage key changes after sign-in.
@@ -424,19 +437,47 @@ export function loadExamDraft(
     }
   }
 
-  // 3. One-time migration from legacy `jurisforge:{targetId}` into local key.
-  if (!best && userId === null && storage) {
+  // 3. One-time migration from legacy `jurisforge:{targetId}` into this account's key.
+  if (!best && storage) {
     try {
       const legacyKey = `${LEGACY_DRAFT_PREFIX}${targetId}`;
       const legacyDraft = parseDraft(storage.getItem(legacyKey));
       if (legacyDraft) {
         best = legacyDraft;
-        if (saveExamDraft(null, targetId, legacyDraft)) {
+        if (saveExamDraft(userId, targetId, legacyDraft)) {
           storage.removeItem(legacyKey);
         }
       }
     } catch {
       // Ignore storage errors
+    }
+  }
+
+  // 4. Adopt a legacy Practice Lab `plq-N` draft under its pack-qualified id only when one pack owns it.
+  if (!best && storage) {
+    const match = /-plq-(\d+)$/.exec(targetId);
+    if (match) {
+      const legacyId = `plq-${match[1]}`;
+      const owners = useStudyStore
+        .getState()
+        .packs.filter((pack) =>
+          (pack.practiceQuestions ?? []).some((question) => question.id === legacyId)
+        );
+      if (owners.length === 1) {
+        try {
+          const legacyKey = getExamDraftKey(userId, legacyId);
+          const legacyDraft = parseDraft(storage.getItem(legacyKey));
+          if (legacyDraft) {
+            best = legacyDraft;
+            if (saveExamDraft(userId, targetId, legacyDraft)) {
+              storage.removeItem(legacyKey);
+              deleteDraftClock(userId, legacyId);
+            }
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
     }
   }
 

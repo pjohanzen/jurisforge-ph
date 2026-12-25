@@ -20,6 +20,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import {
   computeAlacSummary,
+  collectStudyQuestions,
   computeSpjiGwa,
   useStudyStore,
 } from "@/lib/store";
@@ -80,6 +81,7 @@ export function ProgressView() {
   const updateProfile = useStudyStore((s) => s.updateProfile);
   const attempts = useStudyStore((s) => s.attempts);
   const customQuestions = useStudyStore((s) => s.customQuestions);
+  const sprints = useStudyStore((s) => s.sprints);
   const resolveQuestion = useStudyStore((s) => s.resolveQuestion);
 
   const analyticsAttempts = useMemo(
@@ -103,9 +105,13 @@ export function ProgressView() {
     () => computeAlacSummary(analyticsAttempts),
     [analyticsAttempts]
   );
+  const gwaQuestions = useMemo(
+    () => collectStudyQuestions(customQuestions, sprints),
+    [customQuestions, sprints]
+  );
   const gwa = useMemo(
-    () => computeSpjiGwa(analyticsAttempts, customQuestions),
-    [analyticsAttempts, customQuestions]
+    () => computeSpjiGwa(analyticsAttempts, gwaQuestions),
+    [analyticsAttempts, gwaQuestions]
   );
 
   const streakDays = useMemo(() => computeStreakDays(attempts), [attempts]);

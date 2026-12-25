@@ -206,6 +206,9 @@ describe("middleware updateSession", () => {
     expect(isPublicPath("/manifest.webmanifest")).toBe(true);
     expect(isPublicPath("/.well-known/assetlinks.json")).toBe(true);
     expect(isPublicPath("/api/billing/paymongo/webhook")).toBe(true);
+    expect(isPublicPath("/api/health")).toBe(true);
+    expect(isPublicPath("/robots.txt")).toBe(true);
+    expect(isPublicPath("/sitemap.xml")).toBe(true);
 
     expect(isPublicPath("/")).toBe(false);
     expect(isPublicPath("/subjects")).toBe(false);

@@ -21,6 +21,7 @@ import { QUICK_RECIT_POOL } from "@/data/quick-recit";
 import { springs } from "@/lib/motion";
 import {
   computeAlacSummary,
+  collectStudyQuestions,
   computeSpjiGwa,
   useStudyStore,
 } from "@/lib/store";
@@ -70,6 +71,7 @@ export function CodalCatCompanion() {
 
   const attempts = useStudyStore((s) => s.attempts);
   const customQuestions = useStudyStore((s) => s.customQuestions);
+  const sprints = useStudyStore((s) => s.sprints);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>({
     w: 1280,
@@ -252,9 +254,13 @@ export function CodalCatCompanion() {
     [attempts, isDemo]
   );
   const alac = useMemo(() => computeAlacSummary(counted), [counted]);
+  const gwaQuestions = useMemo(
+    () => collectStudyQuestions(customQuestions, sprints),
+    [customQuestions, sprints]
+  );
   const gwa = useMemo(
-    () => computeSpjiGwa(counted, customQuestions),
-    [counted, customQuestions]
+    () => computeSpjiGwa(counted, gwaQuestions),
+    [counted, gwaQuestions]
   );
 
   const pageNote = useMemo(() => {

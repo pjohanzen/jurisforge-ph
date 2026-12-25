@@ -38,6 +38,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { useAppFeedback } from "@/components/AppShell";
 import { useUpgrade } from "@/components/billing/UpgradeProvider";
 import {
+  deleteOtherVersionsForQuestion,
   generateAttemptId,
   getExamDraftKey,
   keepOtherVersion,
@@ -253,7 +254,9 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
   const [fontSize, setFontSize] = useState<16 | 18 | 20>(18);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [remoteFailed, setRemoteFailed] = useState(false);
+  const [remoteFailed, setRemoteFailed] = useState(
+    () => !isDemo && initial.deviceUnsynced.length > 0
+  );
   /** Submitted or removed in another tab or on another device. Nothing here can be saved to it. */
   const [closedElsewhere, setClosedElsewhere] = useState(initial.closed);
   const otherVersions = useOtherVersions(userId, sprintId);
@@ -379,6 +382,10 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
       baseRef.current = base;
       if (shown) showDrafts(next);
 
+      if (write) {
+        // Another tab may have failed to save these. This tab retries them too.
+        for (const id of stored?.unsynced ?? []) unsyncedRef.current.add(id);
+      }
       const accepted = (id: string) => Boolean(confirmed[id]) && sameDraft(next[id], confirmed[id]);
       for (const id of [...unsyncedRef.current]) if (accepted(id)) unsyncedRef.current.delete(id);
       const unsynced = [...new Set([...(stored?.unsynced ?? []), ...unsyncedRef.current])].filter(
@@ -446,6 +453,19 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         if (!copy.attemptId && copy.answer === next[id].answer && next[id].attemptId) {
           copy.attemptId = next[id].attemptId;
         }
+        const blankCopy =
+          !copy.answer.trim() && !copy.scratchpad.trim() && copy.highlights.length === 0;
+        const hadText =
+          next[id].answer.trim().length > 0 ||
+          next[id].scratchpad.trim().length > 0 ||
+          next[id].highlights.length > 0;
+        if (blankCopy && hadText) {
+          // The essay was deleted on the server. Clear this question instead of keeping a conflict.
+          deleteOtherVersionsForQuestion(userId, sprintId, id);
+          next[id] = copy;
+          changed = true;
+          continue;
+        }
         if (sameDraft(copy, next[id])) continue;
         if (!coversText(copy, next[id]) && !keepOtherVersion(userId, sprintId, next[id])) continue;
         next[id] = copy;
@@ -478,7 +498,9 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         // Only what changed here. The server keeps its own copy of every other question.
         const ids = [...unsyncedRef.current].filter((id) => !isTooLong(sent[id]));
         if (ids.length === 0) {
-          setRemoteFailed(false);
+          setRemoteFailed(
+            [...unsyncedRef.current].some((id) => !isTooLong(draftsRef.current[id]))
+          );
           return;
         }
         const response = await api.updateSession(sprintId, {
@@ -488,6 +510,9 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         if (!sameAccount() || doneRef.current) return;
         setRemoteFailed(false);
         sync(true, Object.fromEntries(ids.map((id) => [id, sent[id]])));
+        setRemoteFailed(
+          [...unsyncedRef.current].some((id) => !isTooLong(draftsRef.current[id]))
+        );
         // Anything changed since the request left is newer than the reply.
         takeAccountCopy(
           response?.session?.drafts ?? {},
@@ -715,9 +740,13 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         store.addSession({ ...response.session, questions });
       }
       const stored = readSprintDraft(userId, sprintId);
-      const newerElsewhere = sprint.questionIds.filter(
-        (id) => stored?.drafts[id] && stored.drafts[id].answer !== finalDrafts[id].answer
-      );
+      const newerElsewhere = sprint.questionIds.filter((id) => {
+        const saved = stored?.drafts[id];
+        const mine = finalDrafts[id];
+        if (!saved) return false;
+        if (!mine) return true;
+        return !sameDraft(saved, mine);
+      });
       doneRef.current = true;
       if (allGraded && newerElsewhere.length === 0) {
         deleteSprintDraft(userId, sprintId);

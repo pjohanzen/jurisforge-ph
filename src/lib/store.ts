@@ -402,6 +402,25 @@ export interface SpjiGwaReport {
   prioritySubject: SpjiGwaSubjectBreakdown;
 }
 
+/** Questions from custom packs and saved booklets, each id once. */
+export function collectStudyQuestions(
+  customQuestions: ExamQuestion[],
+  sprints: ExamSprintSession[]
+): ExamQuestion[] {
+  const seen = new Set<string>();
+  const questions: ExamQuestion[] = [];
+  const add = (question: ExamQuestion) => {
+    if (seen.has(question.id)) return;
+    seen.add(question.id);
+    questions.push(question);
+  };
+  customQuestions.forEach(add);
+  for (const sprint of sprints) {
+    for (const question of sprint.questions ?? []) add(question);
+  }
+  return questions;
+}
+
 function findQuestionInPools(
   id: string,
   extraQuestions: ExamQuestion[] = []
@@ -603,12 +622,17 @@ export const useStudyStore = create<StudyState>()((set, get) => {
     writeSliceToStorage(state.activeUserId, pickPersistedSlice(state));
   };
 
+  // Attempts graded after the current account loaded, and server ids seen across library pages.
+  let freshAttemptIds = new Set<string>();
+  let serverAttemptIdsInSync = new Set<string>();
+
   return {
     activeUserId: null,
     ...createEmptySlice(),
     hasHydrated: false,
 
     saveAttempt: (attempt) => {
+      const isNew = !get().attempts.some((a) => a.id === attempt.id);
       set((state) => {
         const exists = state.attempts.some((a) => a.id === attempt.id);
         const nextAttempts = exists
@@ -616,6 +640,7 @@ export const useStudyStore = create<StudyState>()((set, get) => {
           : [attempt, ...state.attempts];
         return { attempts: nextAttempts };
       });
+      if (isNew) freshAttemptIds.add(attempt.id);
       persistCurrent();
     },
 
@@ -671,6 +696,7 @@ export const useStudyStore = create<StudyState>()((set, get) => {
       set((state) => ({
         attempts: state.attempts.filter((a) => a.id !== id),
       }));
+      freshAttemptIds.delete(id);
       persistCurrent();
 
       if (liveSyncBridge.enabled) {
@@ -880,6 +906,8 @@ export const useStudyStore = create<StudyState>()((set, get) => {
 
       // Clear previous user's data synchronously before hydrating the target key
       // so user A's records are never visible while switching to user B.
+      freshAttemptIds = new Set();
+      serverAttemptIdsInSync = new Set();
       set({
         activeUserId: userId,
         ...createEmptySlice(),
@@ -895,6 +923,11 @@ export const useStudyStore = create<StudyState>()((set, get) => {
     },
 
     hydrateFromServer: (library) => {
+      const isLastPage = library.nextCursor == null;
+      for (const attempt of library.attempts) {
+        serverAttemptIdsInSync.add(attempt.id);
+      }
+      const fullServerIds = new Set(serverAttemptIdsInSync);
       set((state) => {
         const mergedQuestions: ExamQuestion[] = [];
         const seen = new Set<string>();
@@ -912,10 +945,15 @@ export const useStudyStore = create<StudyState>()((set, get) => {
         }
         const serverAttemptIds = new Set(library.attempts.map((a) => a.id));
         const serverSprintIds = new Set(library.sessions.map((s) => s.id));
+        const keepLocalAttempt = (attempt: ExamAttempt) => {
+          if (serverAttemptIds.has(attempt.id)) return false;
+          if (!isLastPage) return true;
+          return freshAttemptIds.has(attempt.id) || fullServerIds.has(attempt.id);
+        };
         return {
           attempts: [
             ...library.attempts,
-            ...state.attempts.filter((a) => !serverAttemptIds.has(a.id)),
+            ...state.attempts.filter(keepLocalAttempt),
           ],
           customQuestions: mergedQuestions,
           packs: library.packs,
@@ -926,6 +964,7 @@ export const useStudyStore = create<StudyState>()((set, get) => {
           hasHydrated: true,
         };
       });
+      if (isLastPage) serverAttemptIdsInSync = new Set();
       persistCurrent();
     },
 
@@ -943,6 +982,8 @@ export const useStudyStore = create<StudyState>()((set, get) => {
 
     clearLocalData: () => {
       const empty = createEmptySlice();
+      freshAttemptIds = new Set();
+      serverAttemptIdsInSync = new Set();
       set({
         ...empty,
         hasHydrated: true,

@@ -43,6 +43,7 @@ import {
   tapScale,
 } from "@/lib/motion";
 import {
+  collectStudyQuestions,
   computeAlacSummary,
   computeSpjiGwa,
   useStudyStore,
@@ -120,6 +121,7 @@ export default function Dashboard() {
   const profile = useStudyStore((s) => s.profile);
   const attempts = useStudyStore((s) => s.attempts);
   const customQuestions = useStudyStore((s) => s.customQuestions);
+  const sprints = useStudyStore((s) => s.sprints);
   const resolveQuestion = useStudyStore((s) => s.resolveQuestion);
 
   const [syllabusTab, setSyllabusTab] = useState<"SPJI" | "LAW_SCHOOL">(
@@ -150,9 +152,13 @@ export default function Dashboard() {
     () => computeAlacSummary(analyticsAttempts),
     [analyticsAttempts]
   );
+  const gwaQuestions = useMemo(
+    () => collectStudyQuestions(customQuestions, sprints),
+    [customQuestions, sprints]
+  );
   const gwa = useMemo(
-    () => computeSpjiGwa(analyticsAttempts, customQuestions),
-    [analyticsAttempts, customQuestions]
+    () => computeSpjiGwa(analyticsAttempts, gwaQuestions),
+    [analyticsAttempts, gwaQuestions]
   );
 
   const streakDays = useMemo(() => computeStreakDays(attempts), [attempts]);

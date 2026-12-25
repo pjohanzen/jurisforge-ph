@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import {
   SESSION_USER_KEY,
   readSessionMarker,
@@ -37,6 +38,9 @@ export interface SessionValue {
 /** Coming back to the tab asks the server again only after this long, or when the account changed. */
 export const SESSION_RECHECK_MS = 60_000;
 
+/** Signed-out visitors on these pages would only get a 401 from /api/me. */
+const AUTH_PAGES = new Set(["/login", "/signup", "/reset-password"]);
+
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function useSession(): SessionValue {
@@ -46,6 +50,7 @@ export function useSession(): SessionValue {
 }
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [error, setError] = useState<ApiError | null>(null);
@@ -64,27 +69,33 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     checkedAtRef.current = Date.now();
     const markerBefore = readSessionMarker();
     let changedMeanwhile = false;
-    const settle = (userId: string | null) => {
+    const settle = (userId: string | null): boolean => {
       const marker = readSessionMarker();
       if (marker !== markerBefore && marker !== (userId ?? "")) {
         // Another tab changed the account while this answer was on its way, so it may be old.
         changedMeanwhile = true;
-        return;
+        return false;
       }
       markerRef.current = userId ?? "";
       writeSessionMarker(userId);
+      return true;
     };
     try {
       const next = await api.me();
       if (seq !== seqRef.current) return;
-      if (next.mode === "live") settle(next.user?.id ?? null);
+      if (next.mode === "live" && !settle(next.user?.id ?? null)) return;
       setMe(next);
       setError(null);
       setStatus("ready");
     } catch (cause) {
       if (seq !== seqRef.current) return;
       const signedOut = cause instanceof ApiError && cause.code === "unauthenticated";
-      if (signedOut) settle(null);
+      if (signedOut) {
+        if (!settle(null)) return;
+      } else if (readSessionMarker() !== markerBefore) {
+        changedMeanwhile = true;
+        return;
+      }
       if (background) {
         // The student may be writing. An expired sign-in says so and leaves the page as it is, and
         // a failed check changes nothing: grading asks again before it sends any text.
@@ -120,9 +131,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(() => load(false), [load]);
 
+  /** The foreground probe runs once, the first time the tab is on a non-auth page. */
+  const probedRef = useRef(false);
+
   useEffect(() => {
+    if (probedRef.current) return;
+    if (AUTH_PAGES.has(pathname ?? "")) return;
+    probedRef.current = true;
     void refresh();
-  }, [refresh]);
+  }, [pathname, refresh]);
 
   // Another tab can sign out and someone else can sign in while this one is open.
   useEffect(() => {

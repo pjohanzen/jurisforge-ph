@@ -50,6 +50,7 @@ export function AuthShell({
             {envState.status === "demo" ? (
               <Notice
                 tone="info"
+                layout="stacked"
                 title="Accounts are not set up on this copy"
                 action={
                   <Link
