@@ -132,7 +132,7 @@ All commands were run in the project root through `.agents/check.sh` (mirrored o
 - The project now lives at `/Users/pjohanzen/Dev/jurisforge-ph` (branch `ship/production-release`). It was moved out of iCloud on 25 December 2026; `.agents/MOVE.md` records the move.
 - The old iCloud folder `/Users/pjohanzen/Documents/stuff/Law App` is kept as a backup until the owner confirms the new copy is good, and is then deleted by hand. Commands and paths in earlier sections that mention the iCloud folder describe the old location.
 - `.agents/check.sh` now runs commands in place (through `.agents/heavy.sh`, one heavy command at a time) whenever the project root is outside `~/Documents` and `~/Desktop`: no mirror and no rsync. Under iCloud (`~/Documents` or `~/Desktop`) it keeps the old mirror behaviour.
-- One stray iCloud conflict copy in the new repo, `.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391 2`, was verified byte-identical to the real empty-blob object file beside it and deleted. `git fsck --full` now exits 0 and reports only the valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` (no bad sha1 file).
+- All 13 harmless iCloud conflict duplicates under `.git` (including `.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391 2`, verified byte-identical to the real empty-blob object file beside it) were removed. `find .git -name "* 2*" -print` now returns 0 files, and `git fsck --full` exits 0 and reports only the valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` (no bad sha1 file).
 
 ## 7. Go-live runbook (current — exact commands)
 
@@ -250,7 +250,9 @@ Play Console declarations:
 For the owner's lawyer to review before launch. This is a checklist, not legal advice or a legal conclusion.
 
 - [ ] **Privacy page (`/privacy`)**: what data is collected; processors (Supabase, Google Gemini, PayMongo, hosting); cross-border transfer of data outside the Philippines; retention and deletion; the Data Privacy Act of 2012 (RA 10173) and NPC registration questions.
-- [ ] **Terms (`/terms`)**: limitations and payments; one-time passes with no auto-renewal; the refund policy (none written yet); the operator's legal name and address (missing); age eligibility (18+ or enrolled in law school); the AI disclaimer; use of SC Bar questions and QuAMTO material.
+- [ ] **Terms (`/terms`)**: limitations and payments; one-time passes with no auto-renewal; age eligibility (18+ or enrolled in law school); the AI disclaimer; use of SC Bar questions and QuAMTO material.
+  - **Drafted on `/terms`, awaiting counsel sign-off**: the **Operator identity and notice address** section (driven by `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` / `NEXT_PUBLIC_OPERATOR_ADDRESS`, with explicit placeholders while unset) and the **Billing, Season Pass and refund policy** section (₱449 / 30 days, ₱2,499 / 270-day Bar Season Pass, one-time passes with no auto-renewal, refund terms). Counsel must review and confirm these drafts before `NEXT_PUBLIC_LEGAL_REVIEWED=true`.
+  - Operator env vars `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` and `NEXT_PUBLIC_OPERATOR_ADDRESS` are documented in `.env.example` and checked by `preflight-go-live.ts` (reported as PENDING until set).
 - [ ] **Play Store Data safety form** and the **account deletion URL**.
 - [ ] Record the sign-off as: **set `NEXT_PUBLIC_LEGAL_REVIEWED=true` after written sign-off**.
 
@@ -347,3 +349,25 @@ Commit `d4734d87a78674c34389c37f4e5540d5f349b533` (`feat: pre-go-live controls f
 | 10 | Secret scan of demo `.next/static` | **0** | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` across 95 files |
 | 11 | Copy grep in `src` | **0** | No user-facing "Hypo", "Hypothetical", "Forms Lab", "Examplify" or "unlimited"; only `Math.hypot` and two code comments matched |
 | 12 | Scope check (`git status --short`) | **0** | 36 Cycle 7 files (27 modified, 9 new); `.agents/MOVE.md` and `universal_multi_agent_orchestration_prompt.md` left untracked |
+
+## 13. Cycle 8 (pre-counsel polish pass) — COMPLETE
+
+Commit `da46cf9b6edc1606ee856b73f419bc53c856a2d5` (`feat(legal): add operator identity and refund policy scaffolding to /terms and preflight`) on `ship/production-release`. Lead: Gemini Neon High; worker: DeepSeek V4.1 Flash 1214 High via OpenCode (Worker C QA gate).
+
+### What changed
+
+- **Operator identity**: `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` and `NEXT_PUBLIC_OPERATOR_ADDRESS` added to `.env.example`, `src/lib/env.ts` (`getOperatorLegalName`, `getOperatorAddress`, explicit placeholders), `scripts/preflight-go-live.ts` (PENDING until set) and `/terms`.
+- **Terms scaffolding**: `src/app/terms/page.tsx` and `src/components/legal/LegalPage.tsx` now draft the Operator identity and notice address and the Billing, Season Pass and refund policy sections, awaiting counsel sign-off; `src/app/terms/page.test.tsx` added (3 tests).
+- **Repository hygiene**: the 13 harmless `.git` iCloud conflict duplicates were removed; `find .git -name "* 2*" -print` returns 0 files and `git fsck --full` exits 0.
+
+### Final gates (Worker C, 25 Dec 2026, all through `.agents/check.sh`, run in order)
+
+| # | Command | Exit | Verified result |
+|---|---|---|---|
+| 1 | `find .git -name "* 2*" -print` + `git fsck --full` | **0** | 0 duplicate files; fsck exit 0 (only the valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`) |
+| 2 | `npx tsc --noEmit` | **0** | Zero TypeScript errors |
+| 3 | `npm run lint` | **0** | `eslint . --max-warnings=0` — 0 errors, 0 warnings |
+| 4 | `npx vitest run` | **0** | **58 test files passed, 457 tests passed** (0 failed, 0 skipped) |
+| 5 | `npm run build` (demo, no env) | **0** | Next.js 15.5.31; compiled cleanly; 30 static pages generated; `/terms` built cleanly |
+| 6 | `npx playwright test --workers=1` | **0** | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; `/terms` passed layout/overflow/contrast at all 6 viewports in light and dark |
+| 7 | `npm run preflight` (no env) | **0** | `GO-LIVE READY: NO (10 missing items, 3 pending items)`; zero secrets printed; operator name/address reported PENDING |

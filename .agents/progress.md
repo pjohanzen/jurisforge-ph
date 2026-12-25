@@ -218,3 +218,25 @@ Committed as `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss 
 | 12 | Scope check (`git status --short`) | 0 | 36 Cycle 7 files (27 modified, 9 new); untracked `.agents/MOVE.md` and `universal_multi_agent_orchestration_prompt.md` left out |
 
 Committed as `d4734d87a78674c34389c37f4e5540d5f349b533` (`feat: pre-go-live controls for support email, counsel review, QuAMTO licence and sensitive content`).
+
+## Cycle 8 — Pre-counsel polish pass (operator identity and refund policy on /terms)
+
+### 8A — Code and tests
+- `NEXT_PUBLIC_OPERATOR_LEGAL_NAME` and `NEXT_PUBLIC_OPERATOR_ADDRESS` added to `.env.example`, read in `src/lib/env.ts` (`getOperatorLegalName`, `getOperatorAddress`, explicit placeholders while unset), checked in `scripts/preflight-go-live.ts` (PENDING until set).
+- `/terms` (`src/app/terms/page.tsx`, `src/components/legal/LegalPage.tsx`) now drafts the Operator identity and notice address and the Billing, Season Pass and refund policy sections, awaiting counsel sign-off.
+- `src/app/terms/page.test.tsx` added (3 tests).
+- 13 harmless `.git` iCloud conflict duplicates removed; `find .git -name "* 2*" -print` returns 0 files and `git fsck --full` exits 0.
+
+### Gate results (Worker 8C, 25 Dec 2026 — all green, all through `.agents/check.sh`)
+
+| # | Check | Exit | Result |
+|---|---|---|---|
+| 1 | `find .git -name "* 2*" -print` + `git fsck --full` | 0 | 0 duplicate files; fsck exit 0 (only valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`) |
+| 2 | `npx tsc --noEmit` | 0 | Zero TypeScript errors |
+| 3 | `npm run lint` | 0 | `eslint . --max-warnings=0`: 0 errors, 0 warnings |
+| 4 | `npx vitest run` | 0 | **58 test files passed, 457 tests passed** (0 failed, 0 skipped) |
+| 5 | `npm run build` (demo, no env) | 0 | Next.js 15.5.31; compiled cleanly; 30 static pages generated; `/terms` built cleanly |
+| 6 | `npx playwright test --workers=1` | 0 | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; `/terms` passed layout/overflow/contrast (axe WCAG 2 AA) at all 6 viewports in light and dark |
+| 7 | `npm run preflight` (no env) | 0 | `GO-LIVE READY: NO (10 missing items, 3 pending items)`; zero secrets printed; operator name/address PENDING |
+
+Committed as `da46cf9b6edc1606ee856b73f419bc53c856a2d5` (`feat(legal): add operator identity and refund policy scaffolding to /terms and preflight`).
