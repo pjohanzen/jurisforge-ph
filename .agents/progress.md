@@ -178,3 +178,43 @@ Committed as `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss 
 | 8 | Secret scan of demo `.next/static` | 0 | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` values |
 | 9 | Migration re-apply | 0 | Covered by `tests/db/rls-and-schema.test.ts:137` (re-runs `002_production_schema.sql` after bootstrap); passed |
 | 10 | Scope check (`git status --short`, `git diff --stat`) | 0 | 11 files changed (8 modified, 3 new), all within the Cycle 6 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
+
+## Cycle 7 — Pre-go-live owner prep (support email, counsel review, QuAMTO licence, sensitive content)
+
+### 7A1 — Repository moved out of iCloud (verified)
+- Project moved from `/Users/pjohanzen/Documents/stuff/Law App` to `/Users/pjohanzen/Dev/jurisforge-ph` on 25 Dec 2026 19:18 PST, branch `ship/production-release`, HEAD `240bb59`; stash none; `.env.local` did not exist in source and was not copied.
+- Copy verified: 380 tracked files in source and target; rsync copy exit 0 (after materializing 634 iCloud-dataless source files that hit the initial 30-minute timeout); `rsync -anc --delete` checksum dry run exit 0 with 0 differing files; `git fsck --full` exit 0 (only the valid dangling empty blob `e69de29`; source reports the same stray `.git/objects/e6/... 2` file); `npm ci --prefer-offline --no-audit --no-fund` exit 0 (538 packages); `npx tsc --noEmit` exit 0; `npx vitest run src/lib` 13 files / 116 tests passed; ~10 GiB free (df: 10Gi avail, 95% used). Recorded in `.agents/MOVE.md` (not committed).
+- `.agents/check.sh` now runs in place through `.agents/heavy.sh` when the project is outside `~/Documents` and `~/Desktop` (no mirror, no rsync); mirror copy kept only under iCloud. One stray iCloud conflict copy in `.git/objects/e6` was removed (byte-identical to the real empty-blob object).
+- The iCloud copy is kept as a backup until the owner deletes it.
+
+### 7A2 — Tooling and docs
+- `.agents/check.sh` in-place behaviour outside iCloud (see 7A1).
+- `SHIP_REPORT.md` updated: "Moved out of iCloud", current go-live runbook (env vars incl. Cycle 7 settings, Supabase SQL + seed, preflight, deploy smoke checks, TWA/Play Console), "Counsel review required before production" checklist, and "Content rating (Play Console IARC)" for `sc-2024-criminal-20`.
+- `.agents/handoff.md` and `.agents/roadmap.md` updated.
+
+### 7B — Code
+- `NEXT_PUBLIC_SUPPORT_EMAIL` via `src/lib/support.ts`, shown on `/privacy`, `/terms` and Settings.
+- `NEXT_PUBLIC_LEGAL_REVIEWED` via `src/lib/env.ts` (`isLegalReviewed()`); `src/components/legal/LegalPage.tsx` shows the draft note on `/privacy` and `/terms` until counsel signs off.
+- New `src/lib/billing/plans.test.ts` pins the existing pricing in `src/lib/billing/plans.ts` (₱449 / 30 days; ₱2,499 / 270-day Bar Season Pass).
+- QuAMTO licence gate in `scripts/lib/quamto-license.ts`, used by `scripts/import-quamto.ts`, `scripts/seed-bar-corpus.ts` and `scripts/preflight-go-live.ts`: import/seed refuse QuAMTO rows without `data/bar-corpus/quamto/LICENSE.json` unless `ALLOW_UNLICENSED_QUAMTO=true`; `LICENSE.example.json` template and `.gitignore`/README updates.
+- Sensitive question `sc-2024-criminal-20` via `NEXT_PUBLIC_SENSITIVE_QUESTIONS` (`note` default / `hide`) in `src/lib/corpus/content-flags.ts`, wired through question API/list/search/exam-pick/study surfaces; tests in `src/lib/corpus/content-flags.test.ts`, `tests/api/sensitive-questions.test.ts`, `src/components/ExamRoom.test.tsx`, `src/components/study/StudyPages.test.tsx`, `src/components/study/useScBarDrill.test.ts`.
+- `.env.example` documents the new settings.
+
+### Gate results (Worker 7C, 25 Dec 2026 — all green, all through `.agents/check.sh`)
+
+| # | Check | Exit | Result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | 0 | Zero TypeScript errors |
+| 2 | `npm run lint` | 0 | `eslint . --max-warnings=0`: 0 errors, 0 warnings |
+| 3 | `npx vitest run` | 0 | **57 test files passed, 454 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | 0 | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | 0 | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; `/privacy` and `/terms` passed layout at all 6 viewports in light and dark; reuses the step 4 build |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | 0 | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | Hide-mode smoke (`NEXT_PUBLIC_SENSITIVE_QUESTIONS=hide` build + `next start -p 3119`) | 0 | Build exit 0; `/exam/sc-2024-criminal-20` rendered the not-found text ("We could not find that question"), no flagged theme text in HTML; `GET /api/questions/sc-2024-criminal-20` → 404 (`not_found`); `GET /api/questions/sc-2024-criminal-19` → 200; server stopped |
+| 8 | `rm -rf .next && npm run build` (restore demo, no env) | 0 | Demo build restored, 30 static pages generated |
+| 9 | `npm run preflight` (no env) | 0 | `GO-LIVE READY: NO (10 missing items, 1 pending items)`; Pricing PASS; QUAMTO licence PASS (no QUAMTO data); Supabase DB probe SKIPPED (demo mode) |
+| 10 | Secret scan of demo `.next/static` | 0 | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` across 95 files |
+| 11 | Copy grep in `src` | 0 | No user-facing "Hypo", "Hypothetical", "Forms Lab", "Examplify" or "unlimited"; only `Math.hypot` (`CodalCatCompanion.tsx:374`) and two code comments matched |
+| 12 | Scope check (`git status --short`) | 0 | 36 Cycle 7 files (27 modified, 9 new); untracked `.agents/MOVE.md` and `universal_multi_agent_orchestration_prompt.md` left out |
+
+Committed as `d4734d87a78674c34389c37f4e5540d5f349b533` (`feat: pre-go-live controls for support email, counsel review, QuAMTO licence and sensitive content`).

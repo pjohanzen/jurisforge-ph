@@ -4,12 +4,12 @@
 - **standby_lead**: Gemini Neon High
 - **worker_model**: `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214), variant `high`
 - **current_branch**: `ship/production-release`
-- **last_green_commit**: `187a0d03c88c12066b2cefdafde262df852642cb`
+- **last_green_commit**: `d4734d87a78674c34389c37f4e5540d5f349b533`
 - **rollback points**: `f5eec37` (tag `checkpoint-pre-ship`), `114d43a`
-- **current_cycle**: 7
-- **status**: RUNNING
+- **current_cycle**: 8
+- **status**: READY_TO_SHIP
 - **in_flight_or_open_defects**: none blocking; P2 items in roadmap
-- **next_exact_action**: 7B code + 7A2 docs, then 7C QA gate and commit
+- **next_exact_action**: Owner go-live steps in SHIP_REPORT.md (keys, Supabase SQL + seed, preflight, counsel sign-off, IARC rating); optional Cycle 8 for P2 items
 - **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor). Done: project moved out of iCloud to `/Users/pjohanzen/Dev/jurisforge-ph` (pending deletion of the iCloud backup by the owner).
 
 ## Locked decisions
@@ -33,3 +33,4 @@
 - Cycles 4-5 green under Opus 5.5 High (commit `6cfa8ae`; all gates green, Worker 5C).
 - Cycle 6 green under Opus 5.5 High; READY_TO_SHIP pending owner decisions
 - 2026-12-25: Cycle 7 RUNNING (pre-go-live owner prep). 7A2 tooling/docs (check.sh runs in place outside iCloud, stray git conflict copy removed, SHIP_REPORT runbook/counsel/IARC sections, handoff/roadmap) and 7B code in progress; next 7C QA gate and commit.
+- 2026-12-25: Cycle 7 COMPLETE and green under Opus 5.5 High (commit `d4734d8`; Worker 7C gates all green: tsc 0, lint 0, Vitest 57 files / 454 tests, demo build 0 (40 routes, 30 static pages), Playwright 270/270, live build + 9/9 live signed-out tests, hide-mode smoke 404/200, demo build restored, preflight 0 (`GO-LIVE READY: NO (10 missing items, 1 pending items)`), secret scan 0 hits, copy grep clean, scope 36 files). Status READY_TO_SHIP; next: Owner go-live steps in SHIP_REPORT.md.

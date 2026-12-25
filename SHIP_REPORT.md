@@ -317,3 +317,33 @@ Commit `fix: atomic booklet draft saves with per-question revisions` on `ship/pr
 | 8 | Secret scan of demo `.next/static` | **0** | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` values |
 | 9 | Migration re-apply | **0** | Covered by `tests/db/rls-and-schema.test.ts:137` (re-runs `002_production_schema.sql` after bootstrap); passed |
 | 10 | Scope check (`git status --short`, `git diff --stat`) | **0** | 11 files changed (8 modified, 3 new), all within the Cycle 6 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
+
+## 12. Cycle 7 (pre-go-live controls) — COMPLETE
+
+Commit `d4734d87a78674c34389c37f4e5540d5f349b533` (`feat: pre-go-live controls for support email, counsel review, QuAMTO licence and sensitive content`) on `ship/production-release`. Lead: Opus 5.5 High; workers: DeepSeek V4.1 Flash 1214 High via OpenCode.
+
+### What changed
+
+- **Support email**: `NEXT_PUBLIC_SUPPORT_EMAIL` via `src/lib/support.ts`, shown on `/privacy`, `/terms` and Settings.
+- **Counsel review note**: `NEXT_PUBLIC_LEGAL_REVIEWED`; `/privacy` and `/terms` show the draft note until counsel signs off.
+- **Pricing test**: `src/lib/billing/plans.test.ts` pins PHP 449 / 30 days and PHP 2,499 / 270 days.
+- **QuAMTO licence gate**: `scripts/lib/quamto-license.ts`, import/seed scripts and preflight refuse QuAMTO rows without `data/bar-corpus/quamto/LICENSE.json` unless `ALLOW_UNLICENSED_QUAMTO=true` (`LICENSE.example.json` template added).
+- **Sensitive question**: `sc-2024-criminal-20` handled by `NEXT_PUBLIC_SENSITIVE_QUESTIONS` (`note` default / `hide`) in `src/lib/corpus/content-flags.ts`, wired through API, lists, search, exam picks and study surfaces.
+- **Tooling/docs**: `.agents/check.sh` runs in place outside iCloud; `.agents/MOVE.md`, progress, roadmap, handoff, and this report.
+
+### Final gates (Worker 7C, 25 Dec 2026, all through `.agents/check.sh`, run in order)
+
+| # | Command | Exit | Verified result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | **0** | Zero TypeScript errors |
+| 2 | `npm run lint` | **0** | `eslint . --max-warnings=0` — 0 errors, 0 warnings |
+| 3 | `npx vitest run` | **0** | **57 test files passed, 454 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | **0** | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | **0** | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; `/privacy` and `/terms` passed layout at all 6 viewports in light and dark; reuses the step 4 build |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | **0** | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | Hide-mode smoke (`NEXT_PUBLIC_SENSITIVE_QUESTIONS=hide` build + `next start -p 3119`) | **0** | Build exit 0; `/exam/sc-2024-criminal-20` rendered the not-found text; `GET /api/questions/sc-2024-criminal-20` → 404; `GET /api/questions/sc-2024-criminal-19` → 200; server stopped |
+| 8 | `rm -rf .next && npm run build` (restore demo, no env) | **0** | Demo build restored, 30 static pages generated |
+| 9 | `npm run preflight` (no env) | **0** | `GO-LIVE READY: NO (10 missing items, 1 pending items)`; Pricing PASS; QUAMTO licence PASS (no QUAMTO data); Supabase DB probe SKIPPED (demo mode) |
+| 10 | Secret scan of demo `.next/static` | **0** | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` across 95 files |
+| 11 | Copy grep in `src` | **0** | No user-facing "Hypo", "Hypothetical", "Forms Lab", "Examplify" or "unlimited"; only `Math.hypot` and two code comments matched |
+| 12 | Scope check (`git status --short`) | **0** | 36 Cycle 7 files (27 modified, 9 new); `.agents/MOVE.md` and `universal_multi_agent_orchestration_prompt.md` left untracked |
