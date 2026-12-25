@@ -614,6 +614,143 @@ as $$
   limit least(greatest(coalesce(p_count, 5), 1), 50);
 $$;
 
+-- Saves session drafts atomically. Locks the session row, then merges only question ids that belong
+-- to the session. Each stored draft carries an optional server-assigned `rev`. A request with
+-- baseRev equal to the stored rev (or with no baseRev, for older clients and final submit) writes
+-- the draft with rev + 1; identical content is a no-op; a stale baseRev with different content is
+-- reported in conflicts and leaves the stored copy untouched. baseRev is never stored.
+create or replace function public.save_session_drafts(
+  p_user_id uuid,
+  p_session_id uuid,
+  p_drafts jsonb,
+  p_remaining_seconds int default null,
+  p_submit boolean default false
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_status text;
+  v_session public.exam_sessions%rowtype;
+  v_drafts jsonb;
+  v_conflicts jsonb := '[]'::jsonb;
+  v_question jsonb;
+  v_key text;
+  v_incoming jsonb;
+  v_cur jsonb;
+  v_cur_rev int;
+  v_base_rev int;
+  v_content jsonb;
+  v_cur_content jsonb;
+  v_new jsonb;
+  v_remaining int;
+begin
+  if v_uid is not null and v_uid <> p_user_id then
+    return jsonb_build_object('found', false, 'submitted', false, 'conflicts', '[]'::jsonb);
+  end if;
+
+  select s.*
+    into v_session
+    from public.exam_sessions as s
+   where s.id = p_session_id
+     and s.user_id = p_user_id
+     and (p_submit or s.status = 'IN_PROGRESS')
+     for update;
+
+  if not found then
+    -- The row may exist but be SUBMITTED, which the lock query excludes unless p_submit is true.
+    -- A plain select sees it under the SELECT policy so the caller can report "already submitted".
+    select s.status
+      into v_status
+      from public.exam_sessions as s
+     where s.id = p_session_id
+       and s.user_id = p_user_id;
+    if v_status = 'SUBMITTED' then
+      return jsonb_build_object('found', true, 'submitted', true, 'conflicts', '[]'::jsonb);
+    end if;
+    return jsonb_build_object('found', false, 'submitted', false, 'conflicts', '[]'::jsonb);
+  end if;
+
+  v_drafts := case
+    when jsonb_typeof(v_session.drafts) = 'object' then v_session.drafts
+    else '{}'::jsonb
+  end;
+  v_remaining := v_session.remaining_seconds;
+  if p_remaining_seconds is not null then
+    v_remaining := least(p_remaining_seconds, v_session.total_time_seconds);
+  end if;
+
+  if p_drafts is not null and jsonb_typeof(p_drafts) = 'object'
+     and jsonb_typeof(v_session.questions) = 'array' then
+    for v_question in
+      select q.value from jsonb_array_elements(v_session.questions) as q(value)
+    loop
+      v_key := v_question ->> 'id';
+      continue when v_key is null or not (p_drafts ? v_key);
+      v_incoming := p_drafts -> v_key;
+      continue when jsonb_typeof(v_incoming) <> 'object';
+
+      v_cur := v_drafts -> v_key;
+      v_cur_rev := case
+        when jsonb_typeof(v_cur) = 'object' and jsonb_typeof(v_cur -> 'rev') = 'number'
+          then (v_cur ->> 'rev')::int
+        else 0
+      end;
+      v_content := jsonb_build_object(
+        'answer', coalesce(v_incoming -> 'answer', '""'::jsonb),
+        'scratchpad', coalesce(v_incoming -> 'scratchpad', '""'::jsonb),
+        'highlights', coalesce(v_incoming -> 'highlights', '[]'::jsonb),
+        'flagged', coalesce(v_incoming -> 'flagged', 'false'::jsonb),
+        'attemptId', coalesce(v_incoming -> 'attemptId', 'null'::jsonb)
+      );
+      v_cur_content := jsonb_build_object(
+        'answer', coalesce(v_cur -> 'answer', '""'::jsonb),
+        'scratchpad', coalesce(v_cur -> 'scratchpad', '""'::jsonb),
+        'highlights', coalesce(v_cur -> 'highlights', '[]'::jsonb),
+        'flagged', coalesce(v_cur -> 'flagged', 'false'::jsonb),
+        'attemptId', coalesce(v_cur -> 'attemptId', 'null'::jsonb)
+      );
+
+      -- Identical content is a quiet no-op: no rev bump and no conflict, even for an old client.
+      if jsonb_typeof(v_cur) = 'object' and v_content = v_cur_content then
+        continue;
+      end if;
+
+      if v_incoming ? 'baseRev' and jsonb_typeof(v_incoming -> 'baseRev') <> 'null' then
+        v_base_rev := (v_incoming ->> 'baseRev')::int;
+        if v_base_rev <> v_cur_rev then
+          v_conflicts := v_conflicts || jsonb_build_array(v_key);
+          continue;
+        end if;
+      end if;
+
+      v_new := (v_incoming - 'baseRev') || jsonb_build_object(
+        'questionId', coalesce(v_incoming -> 'questionId', to_jsonb(v_key)),
+        'rev', v_cur_rev + 1
+      );
+      v_drafts := jsonb_set(v_drafts, array[v_key], v_new, true);
+    end loop;
+  end if;
+
+  update public.exam_sessions as s
+     set drafts = v_drafts,
+         remaining_seconds = v_remaining,
+         updated_at = now()
+   where s.id = p_session_id
+     and s.user_id = p_user_id
+     and (p_submit or s.status = 'IN_PROGRESS');
+
+  return jsonb_build_object(
+    'found', true,
+    'submitted', v_session.status = 'SUBMITTED',
+    'conflicts', v_conflicts
+  );
+end;
+$$;
+
 -- =============================================================================
 -- 5. Row Level Security (every table in public, including legacy 001 tables)
 -- =============================================================================
@@ -728,6 +865,9 @@ grant execute on function public.apply_checkout_payment(text, text, text, int, b
 
 revoke all on function public.match_bar_questions(vector(768), text, int) from public, anon;
 grant execute on function public.match_bar_questions(vector(768), text, int) to authenticated, service_role;
+
+revoke all on function public.save_session_drafts(uuid, uuid, jsonb, int, boolean) from public, anon, authenticated;
+grant execute on function public.save_session_drafts(uuid, uuid, jsonb, int, boolean) to authenticated, service_role;
 
 -- =============================================================================
 -- 7. RLS Policies (all auth.uid() wrapped in scalar subquery for initPlan)

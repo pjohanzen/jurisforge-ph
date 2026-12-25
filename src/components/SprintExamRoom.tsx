@@ -135,16 +135,24 @@ const isTooLong = (draft: SprintItemDraft | undefined) =>
  * The given questions, as the server takes them. One answer over the limit would make it refuse
  * them all, so callers leave that one out.
  */
-function forServer(drafts: Record<string, SprintItemDraft>, ids: string[]) {
+function forServer(
+  drafts: Record<string, SprintItemDraft>,
+  ids: string[],
+  options: { includeBaseRev?: boolean } = {}
+) {
   return Object.fromEntries(
     ids.map((id) => {
-      const { attemptId, ...draft } = drafts[id];
+      const { attemptId, rev, ...draft } = drafts[id];
       const body = {
         ...draft,
         scratchpad: draft.scratchpad.slice(0, LIMITS.scratchpadChars),
         highlights: draft.highlights.slice(0, LIMITS.highlights),
       };
-      return [id, isUuid(attemptId) ? { ...body, attemptId } : body];
+      const withAttempt = isUuid(attemptId) ? { ...body, attemptId } : body;
+      return [
+        id,
+        options.includeBaseRev ? { ...withAttempt, baseRev: rev ?? 0 } : withAttempt,
+      ];
     })
   );
 }
@@ -217,7 +225,16 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
     for (const id of sprint.questionIds) {
       const stored = record?.drafts[id];
       // Changes the account never confirmed are newest on this device. Demo mode confirms none.
-      drafts[id] = stored && unsynced.has(id) ? stored : toSprintItem(id, sprint.drafts[id]);
+      if (stored && unsynced.has(id)) {
+        // The revision kept with the device draft is the server version it was written on.
+        drafts[id] = stored;
+      } else {
+        const server = toSprintItem(id, sprint.drafts[id]);
+        drafts[id] =
+          server.rev === undefined && stored?.rev !== undefined && sameDraft(stored, server)
+            ? { ...server, rev: stored.rev }
+            : server;
+      }
     }
     return {
       drafts,
@@ -294,6 +311,9 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
   const editedRef = useRef(new Set<string>());
   const mountedRef = useRef(true);
   const timeUpShownRef = useRef(false);
+  /** Consecutive server conflicts per question, and those this room stopped retrying. */
+  const conflictCountsRef = useRef(new Map<string, number>());
+  const conflictStoppedRef = useRef(new Set<string>());
 
   const safeIndex = Math.min(activeIndex, questions.length - 1);
   const activeQuestion = questions[safeIndex];
@@ -349,12 +369,17 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
           const mine = next[id];
           const result = mergeDraft(base[id], mine, theirs);
           if (result.displaced) displaced.push(theirs);
-          if (!sameDraft(result.merged, mine)) {
+          const merged = { ...result.merged };
+          if (sameDraft(result.merged, theirs) && typeof theirs.rev === "number") {
+            merged.rev = Math.max(mine.rev ?? theirs.rev, theirs.rev);
+          }
+          const contentChanged = !sameDraft(merged, mine);
+          if (contentChanged) {
             // Whoever wrote it sends it. This tab only stops an older account copy replacing it.
             if (sameDraft(mine, base[id])) taken.push(id);
-            next[id] = result.merged;
             shown = true;
           }
+          if (contentChanged || merged.rev !== mine.rev) next[id] = merged;
           base[id] = theirs;
         }
         if (displaced.length > 0) {
@@ -393,7 +418,12 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
       );
       deviceUnsyncedRef.current = stored?.unsynced ?? [];
       const unchanged = stored
-        ? sprint.questionIds.every((id) => stored.drafts[id] && sameDraft(next[id], stored.drafts[id])) &&
+        ? sprint.questionIds.every(
+            (id) =>
+              stored.drafts[id] &&
+              sameDraft(next[id], stored.drafts[id]) &&
+              stored.drafts[id].rev === next[id].rev
+          ) &&
           unsynced.length === stored.unsynced.length &&
           unsynced.every((id) => stored.unsynced.includes(id))
         : // Nothing is stored and nothing was written here, so there is nothing to keep yet.
@@ -466,9 +496,19 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
           changed = true;
           continue;
         }
-        if (sameDraft(copy, next[id])) continue;
+        if (sameDraft(copy, next[id])) {
+          const rev =
+            typeof copy.rev === "number" && (next[id].rev === undefined || copy.rev > next[id].rev)
+              ? copy.rev
+              : next[id].rev;
+          if (rev !== next[id].rev) {
+            next[id] = { ...next[id], rev };
+            changed = true;
+          }
+          continue;
+        }
         if (!coversText(copy, next[id]) && !keepOtherVersion(userId, sprintId, next[id])) continue;
-        next[id] = copy;
+        next[id] = copy.rev === undefined && next[id].rev !== undefined ? { ...copy, rev: next[id].rev } : copy;
         changed = true;
       }
       if (!changed) return;
@@ -496,7 +536,9 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         if (closedRef.current) return;
         const sent = draftsRef.current;
         // Only what changed here. The server keeps its own copy of every other question.
-        const ids = [...unsyncedRef.current].filter((id) => !isTooLong(sent[id]));
+        const ids = [...unsyncedRef.current].filter(
+          (id) => !isTooLong(sent[id]) && !conflictStoppedRef.current.has(id)
+        );
         if (ids.length === 0) {
           setRemoteFailed(
             [...unsyncedRef.current].some((id) => !isTooLong(draftsRef.current[id]))
@@ -504,21 +546,81 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
           return;
         }
         const response = await api.updateSession(sprintId, {
-          drafts: forServer(sent, ids),
+          drafts: forServer(sent, ids, { includeBaseRev: true }),
           remainingSeconds: secondsRef.current,
         });
         if (!sameAccount() || doneRef.current) return;
-        setRemoteFailed(false);
-        sync(true, Object.fromEntries(ids.map((id) => [id, sent[id]])));
+        const serverDrafts = response?.session?.drafts ?? {};
+        const conflicts = new Set(response?.conflicts ?? []);
+        const confirmed: Record<string, SprintItemDraft> = {};
+        const next = { ...draftsRef.current };
+        let revChanged = false;
+        let keptOther = false;
+        let retryConflicts = false;
+
+        for (const id of ids) {
+          const local = sent[id];
+          const mine = next[id];
+          const serverDraft = serverDrafts[id];
+          const serverItem = serverDraft ? toSprintItem(id, serverDraft) : undefined;
+          if (conflicts.has(id) && serverItem) {
+            // Identical content is never a conflict, whatever the server says.
+            if (sameDraft(serverItem, mine)) {
+              conflictCountsRef.current.delete(id);
+              confirmed[id] = mine;
+              if (typeof serverItem.rev === "number" && next[id].rev !== serverItem.rev) {
+                next[id] = { ...next[id], rev: serverItem.rev };
+                revChanged = true;
+              }
+              continue;
+            }
+            // The server copy is set aside first, then this question is sent again on its rev.
+            const kept = keepOtherVersion(userId, sprintId, {
+              questionId: id,
+              answer: serverItem.answer,
+              scratchpad: serverItem.scratchpad,
+            });
+            if (!kept) continue;
+            keptOther = true;
+            if (typeof serverItem.rev === "number" && next[id].rev !== serverItem.rev) {
+              next[id] = { ...next[id], rev: serverItem.rev };
+              revChanged = true;
+            }
+            const count = (conflictCountsRef.current.get(id) ?? 0) + 1;
+            conflictCountsRef.current.set(id, count);
+            if (count > 3) {
+              // Three retries did not settle it: leave it unsynced and stop asking.
+              conflictStoppedRef.current.add(id);
+            } else {
+              retryConflicts = true;
+            }
+            continue;
+          }
+          // Saved by this request (or a conflict the server did not name).
+          conflictCountsRef.current.delete(id);
+          confirmed[id] = local;
+          if (typeof serverItem?.rev === "number" && next[id].rev !== serverItem.rev) {
+            next[id] = { ...next[id], rev: serverItem.rev };
+            revChanged = true;
+          }
+        }
+
+        if (revChanged) {
+          draftsRef.current = next;
+          setDrafts(next);
+        }
+        if (keptOther) reloadVersions();
+        sync(true, confirmed);
         setRemoteFailed(
           [...unsyncedRef.current].some((id) => !isTooLong(draftsRef.current[id]))
         );
         // Anything changed since the request left is newer than the reply.
         takeAccountCopy(
-          response?.session?.drafts ?? {},
+          serverDrafts,
           (id) => ids.includes(id) || draftsRef.current[id] !== sent[id]
         );
         pushStore();
+        if (retryConflicts) saveAgainRef.current = true;
       } while (saveAgainRef.current);
     };
     savingRef.current = run()
@@ -532,7 +634,17 @@ function SprintRoomInner({ userId, sprint, questions }: ReadySprint & { userId: 
         savingRef.current = null;
       });
     return savingRef.current;
-  }, [isDemo, sameAccount, sprintId, pushStore, sync, takeAccountCopy, closeRoom]);
+  }, [
+    isDemo,
+    sameAccount,
+    sprintId,
+    userId,
+    pushStore,
+    sync,
+    takeAccountCopy,
+    reloadVersions,
+    closeRoom,
+  ]);
 
   /** Every change to a draft goes through here, and reaches the device before anything else. */
   const updateDrafts = useCallback(

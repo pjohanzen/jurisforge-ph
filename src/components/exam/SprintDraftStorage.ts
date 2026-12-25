@@ -36,6 +36,7 @@ export function toSprintItem(questionId: string, raw: unknown): SprintItemDraft 
     highlights: Array.isArray(item.highlights) ? (item.highlights as SprintItemDraft["highlights"]) : [],
     flagged: Boolean(item.flagged),
     ...(typeof item.attemptId === "string" && item.attemptId ? { attemptId: item.attemptId } : {}),
+    ...(typeof item.rev === "number" && Number.isFinite(item.rev) ? { rev: item.rev } : {}),
   };
 }
 

@@ -17,15 +17,40 @@ describe("session report", () => {
 });
 
 describe("session clock", () => {
-  it("cannot be set above the time the session started with", async () => {
+  it("sends remainingSeconds through the atomic RPC, which caps it at the session time", async () => {
     const row = { id: "s", questions: [], drafts: {}, total_time_seconds: 2160, remaining_seconds: 100, status: "IN_PROGRESS" };
-    let saved: Record<string, unknown> = {};
-    const q: Record<string, unknown> = {
-      update: (patch: Record<string, unknown>) => ((saved = patch), q),
-      maybeSingle: async () => ({ data: { ...row, ...saved }, error: null }),
+    const state = { ...row };
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const query: Record<string, unknown> = {};
+    query.select = () => query;
+    query.eq = () => query;
+    query.maybeSingle = async () => ({ data: { ...state }, error: null });
+    const supabase = {
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        calls.push({ name, args });
+        state.remaining_seconds = Math.min(
+          Number(args.p_remaining_seconds ?? state.remaining_seconds),
+          state.total_time_seconds
+        );
+        return { data: { found: true, submitted: false, conflicts: [] }, error: null };
+      },
+      from: () => query,
     };
-    for (const name of ["select", "eq"]) q[name] = () => q;
-    await updateSessionDrafts({ from: () => q } as never, "u", "s", { remainingSeconds: 21_600 });
-    expect(saved.remaining_seconds).toBe(2160);
+
+    const result = await updateSessionDrafts(supabase as never, "u", "s", { remainingSeconds: 21_600 });
+    expect(calls).toEqual([
+      {
+        name: "save_session_drafts",
+        args: {
+          p_user_id: "u",
+          p_session_id: "s",
+          p_drafts: {},
+          p_remaining_seconds: 21_600,
+          p_submit: false,
+        },
+      },
+    ]);
+    expect(result?.session.remainingSeconds).toBe(2160);
+    expect(result?.conflicts).toEqual([]);
   });
 });

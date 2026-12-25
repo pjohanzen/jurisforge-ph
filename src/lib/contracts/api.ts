@@ -210,6 +210,8 @@ const draftSchema = z.object({
   highlights: z.array(highlightSchema).max(LIMITS.highlights),
   flagged: z.boolean(),
   attemptId: z.uuid().optional(),
+  /** The `rev` the client last saw from the server. Never sent back in a stored draft. */
+  baseRev: z.number().int().min(0).optional(),
 });
 
 /** PATCH /api/sessions/[id]. The server computes `report` itself when status becomes SUBMITTED. */
@@ -221,6 +223,8 @@ export const updateSessionRequestSchema = z.object({
 export type UpdateSessionRequest = z.input<typeof updateSessionRequestSchema>;
 export interface SessionResponse {
   session: ExamSprintSession;
+  /** Question ids whose draft was NOT saved because the server copy changed since baseRev. The server copy is in session.drafts. */
+  conflicts?: string[];
 }
 
 // ---------- account ----------

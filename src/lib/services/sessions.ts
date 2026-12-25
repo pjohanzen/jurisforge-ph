@@ -360,16 +360,31 @@ export function buildReport(
   );
 }
 
-/** Keeps only drafts for questions in this session, so a client cannot store arbitrary data here. */
-function mergeDrafts(
-  session: ExamSprintSession,
-  incoming: Record<string, SprintItemDraft> | undefined
-): Record<string, SprintItemDraft> {
-  const merged = { ...session.drafts };
-  for (const id of session.questionIds) {
-    if (incoming?.[id]) merged[id] = incoming[id];
+export interface SessionDraftUpdate {
+  session: ExamSprintSession;
+  conflicts: string[];
+}
+
+type IncomingDraft = SprintItemDraft & { baseRev?: number };
+
+interface SaveSessionDraftsResult {
+  found: boolean;
+  submitted: boolean;
+  conflicts: string[];
+}
+
+function parseSaveResult(data: unknown, message: string): SaveSessionDraftsResult {
+  if (!data || typeof data !== "object") {
+    throw new AppHttpError("internal", message);
   }
-  return merged;
+  const raw = data as Record<string, unknown>;
+  return {
+    found: raw.found === true,
+    submitted: raw.submitted === true,
+    conflicts: Array.isArray(raw.conflicts)
+      ? raw.conflicts.filter((id): id is string => typeof id === "string")
+      : [],
+  };
 }
 
 export async function updateSessionDrafts(
@@ -377,43 +392,33 @@ export async function updateSessionDrafts(
   userId: string,
   sessionId: string,
   patch: {
-    drafts?: Record<string, SprintItemDraft>;
+    drafts?: Record<string, IncomingDraft>;
     remainingSeconds?: number;
   }
-): Promise<ExamSprintSession | null> {
-  const existing = await getSessionForUser(supabase, userId, sessionId);
-  if (!existing) return null;
-  if (existing.status === "SUBMITTED") {
+): Promise<SessionDraftUpdate | null> {
+  const { data, error } = await supabase.rpc("save_session_drafts", {
+    p_user_id: userId,
+    p_session_id: sessionId,
+    p_drafts: patch.drafts ?? {},
+    p_remaining_seconds: patch.remainingSeconds ?? null,
+    p_submit: false,
+  });
+  if (error) {
+    throw new AppHttpError("internal", "Could not save session progress.");
+  }
+
+  const result = parseSaveResult(data, "Could not save session progress.");
+  if (!result.found) return null;
+  if (result.submitted) {
     throw new AppHttpError(
       "conflict",
       "This session has already been submitted and can no longer be edited."
     );
   }
 
-  const updatePayload: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
-  if (patch.drafts !== undefined) {
-    updatePayload.drafts = mergeDrafts(existing, patch.drafts);
-  }
-  if (patch.remainingSeconds !== undefined) {
-    updatePayload.remaining_seconds = Math.min(patch.remainingSeconds, existing.totalTimeSeconds);
-  }
-
-  const { data, error } = await supabase
-    .from("exam_sessions")
-    .update(updatePayload)
-    .eq("id", sessionId)
-    .eq("user_id", userId)
-    .eq("status", "IN_PROGRESS")
-    .select(SESSION_COLUMNS)
-    .maybeSingle();
-
-  if (error) {
-    throw new AppHttpError("internal", "Could not save session progress.");
-  }
-
-  return data ? mapSessionRow(data as ExamSessionRow) : null;
+  const session = await getSessionForUser(supabase, userId, sessionId);
+  if (!session) return null;
+  return { session, conflicts: result.conflicts };
 }
 
 export async function submitLiveSession(
@@ -422,7 +427,7 @@ export async function submitLiveSession(
   userId: string,
   sessionId: string,
   patch: {
-    drafts?: Record<string, SprintItemDraft>;
+    drafts?: Record<string, IncomingDraft>;
     remainingSeconds?: number;
   }
 ): Promise<ExamSprintSession | null> {
@@ -432,11 +437,30 @@ export async function submitLiveSession(
     return existing;
   }
 
-  const mergedDrafts = mergeDrafts(existing, patch.drafts);
-  const remainingSeconds =
-    patch.remainingSeconds !== undefined
-      ? Math.min(patch.remainingSeconds, existing.totalTimeSeconds)
-      : existing.remainingSeconds;
+  const { data: savedData, error: saveError } = await adminSupabase.rpc(
+    "save_session_drafts",
+    {
+      p_user_id: userId,
+      p_session_id: sessionId,
+      p_drafts: patch.drafts ?? {},
+      p_remaining_seconds: patch.remainingSeconds ?? null,
+      p_submit: true,
+    }
+  );
+  if (saveError) {
+    throw new AppHttpError("internal", "Could not save session progress.");
+  }
+
+  const saved = parseSaveResult(savedData, "Could not submit exam session.");
+  if (!saved.found) return null;
+  if (saved.submitted) {
+    return (await getSessionForUser(adminSupabase, userId, sessionId)) ?? existing;
+  }
+
+  const current = await getSessionForUser(adminSupabase, userId, sessionId);
+  if (!current) return null;
+  const mergedDrafts = current.drafts;
+  const remainingSeconds = current.remainingSeconds;
 
   const attemptIds = Object.values(mergedDrafts)
     .map((d) => d.attemptId)
@@ -450,7 +474,7 @@ export async function submitLiveSession(
   );
 
   const report = buildReport(
-    existing.questions ?? [],
+    current.questions ?? existing.questions ?? [],
     mergedDrafts,
     essays
   );

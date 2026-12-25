@@ -13,10 +13,22 @@ export const PATCH = handleRoute(async (request: Request, context: { params: Pro
   const { user, supabase } = await requireUser();
   const id = await parseUuidParam(context);
   const { status, ...patch } = await readJson(request, updateSessionRequestSchema);
-  const session =
-    status === "SUBMITTED"
-      ? await submitLiveSession(createAdminSupabase(), supabase, user.id, id, patch)
-      : await updateSessionDrafts(supabase, user.id, id, patch);
-  if (!session) throw new AppHttpError("not_found", "We couldn't find that session.");
-  return NextResponse.json({ session });
+  if (status === "SUBMITTED") {
+    const session = await submitLiveSession(
+      createAdminSupabase(),
+      supabase,
+      user.id,
+      id,
+      patch
+    );
+    if (!session) throw new AppHttpError("not_found", "We couldn't find that session.");
+    return NextResponse.json({ session });
+  }
+
+  const result = await updateSessionDrafts(supabase, user.id, id, patch);
+  if (!result) throw new AppHttpError("not_found", "We couldn't find that session.");
+  return NextResponse.json({
+    session: result.session,
+    ...(result.conflicts.length > 0 ? { conflicts: result.conflicts } : {}),
+  });
 });

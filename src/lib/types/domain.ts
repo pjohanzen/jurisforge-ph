@@ -143,6 +143,8 @@ export interface SprintItemDraft {
   highlights: Highlight[];
   flagged: boolean;
   attemptId?: string;
+  /** Server-assigned save count for this question. Clients never set it. */
+  rev?: number;
 }
 
 export interface ExamSprintSession {
