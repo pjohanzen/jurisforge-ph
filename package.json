@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:live": "E2E_MODE=live playwright test"
+    "test:e2e:live": "E2E_MODE=live playwright test",
+    "preflight": "tsx scripts/preflight-go-live.ts"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

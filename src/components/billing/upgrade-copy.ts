@@ -29,7 +29,7 @@ export const UPGRADE_NOT_OPEN_NOTE =
   "Upgrades are not open yet. You can keep using the Free daily limits.";
 
 export const PLAY_STORE_LIMITS_NOTE =
-  "Daily limits reset at midnight Philippine time.";
+  "Manage your plan on the web or via Google Play when available. Daily limits reset at midnight Philippine time.";
 
 export function getPlanComparisonRows(): PlanComparisonRow[] {
   const kinds: UsageKind[] = ["grade", "question", "study_pack"];

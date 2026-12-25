@@ -3,16 +3,18 @@
 Date: 25 December 2026
 Repository: `/Users/pjohanzen/Documents/stuff/Law App`
 Branch: `ship/production-release`
-Rollback checkpoint: commit `f5eec37` (`tag: checkpoint-pre-ship`)
+Verified pre-hardening checkpoint: commit `114d43a` (`chore(release): verified production release checkpoint before TWA hardening`)
+Previous rollback checkpoint: commit `f5eec37` (`tag: checkpoint-pre-ship`)
 
 ## 1. Release Status & Rollback Point
 
-**Status: READY TO SHIP — all automated release gates pass.**
+**Status: READY TO SHIP — all automated release gates pass, including the Launch & Google Play TWA Hardening Pass.**
 
 - Branch: `ship/production-release`
-- Checkpoint commit: `f5eec37` — `checkpoint: pre-ship frontend` (tag: `checkpoint-pre-ship`)
-- Working tree: contains the completed Cycle 1, 2, 3, 3b, and 3c changes, ready for the user to commit and deploy. No application or test code was changed by Worker C during this final re-check; only `SHIP_REPORT.md`, `.agents/progress.md`, and `.agents/roadmap.md` were written.
-- Rollback: restore or check out tag `checkpoint-pre-ship` (`f5eec37`) to return to the pre-ship frontend baseline. The delivered feature work lives in the working tree and has not been committed by the agents.
+- Verified pre-hardening checkpoint: `114d43a` — `chore(release): verified production release checkpoint before TWA hardening`, containing the fully verified Cycle 1, 2, 3, 3b, and 3c release.
+- Earlier rollback point: `f5eec37` — `checkpoint: pre-ship frontend` (tag: `checkpoint-pre-ship`).
+- Working tree: contains the Launch & Google Play TWA Hardening Pass additions on top of `114d43a`, pending commit and deploy. No application or test code was changed by Worker C during the final QA re-check; only `SHIP_REPORT.md` and `.agents/progress.md` were updated after every gate passed.
+- Rollback: restore or check out commit `114d43a` to return to the verified pre-hardening production release checkpoint, or tag `checkpoint-pre-ship` (`f5eec37`) for the earlier pre-ship frontend baseline.
 
 ## 2. Agent Collaboration & Model Usage Log
 
@@ -71,14 +73,34 @@ Rollback checkpoint: commit `f5eec37` (`tag: checkpoint-pre-ship`)
 - **Exam integrity/drafts**: multi-tab/multi-device draft protection for essays and booklets, per-attempt IDs stored before requests, retry deduplication, and restore-on-refresh for answers and timers.
 - **Practice Lab**: per-pack question IDs (`plq-${packId}-N`) plus legacy `plq-N` disambiguation; AI study answers and demo structure checks are clearly labelled and never called official answers or PASSED legal checks.
 - **Codal Cat**: unified, uncropped, draggable floating popover across all viewports; hidden during timed exams; no duplicate cats on Overview.
-- **PWA / Play Store assets**: `src/app/manifest.ts`, `public/icons/` (192/512 and maskable variants), `icon.png`, `apple-icon.png`, and `/.well-known/assetlinks.json` driven by `ANDROID_TWA_PACKAGE` / `ANDROID_TWA_SHA256`.
+- **PWA / Play Store assets**: `src/app/manifest.ts` (`id: "/"`, `start_url: "/?source=pwa"`, `scope: "/"`, `display: "standalone"`, `orientation: "any"`, 192/512 + maskable icons all present under `public/icons/`), `icon.png`, `apple-icon.png`, and `/.well-known/assetlinks.json` driven by `ANDROID_TWA_PACKAGE`/`ANDROID_TWA_SHA256` with dual aliases `ANDROID_TWA_PACKAGE_NAME`/`ANDROID_TWA_SHA256_FINGERPRINTS`.
 - **Copy/design invariants**: banned copy (`hypo`, `hypothetical`, `Forms Lab`, `Examplify`) absent from student-facing code; no forbidden Sparkles/Wand icons; no QuAMTO/Bar-source misrepresentation.
+
+### Launch & Google Play TWA Hardening Pass additions
+
+- **Go-live preflight**: `scripts/preflight-go-live.ts` + `npm run preflight` (runs without env vars, reports `MISSING`/`WARN`/`SKIPPED` without printing secrets, exits 0).
+- **Health & discovery routes**: `GET /api/health` (safe configured/missing summary, `Cache-Control: no-store`), `/robots.txt` (disallows `/api/`, `/auth/`, `/settings`, `/exam/`, `/review/`, `/sprint/`; references `/sitemap.xml`), and `/sitemap.xml`.
+- **Security header**: `X-Frame-Options: SAMEORIGIN` added for all routes in `next.config.ts`.
+- **Digital Asset Links**: `/.well-known/assetlinks.json` accepts canonical and alias TWA env var names.
+- **Play Store billing guardrail**: `src/lib/platform/runtime.ts` detects TWA launches (`android-app://` referrer, `?source=twa`, `NEXT_PUBLIC_APP_CHANNEL=play_twa`, or sessionStorage flag), exposes `useIsPlayStoreApp()`, switches billing channel to `play_twa` to suppress PayMongo checkout in the installed Play Store app, and provides the Digital Goods API seam (`getDigitalGoodsService`). Covered by `src/lib/platform/runtime.test.ts` (14 tests), `src/components/billing/PlanPanel.test.tsx` (2 tests), and `tests/api/health-and-assetlinks.test.ts` (6 tests).
 
 ## 5. Exact QA Gate Results
 
-All commands were run in the project root through `.agents/check.sh` (mirrored outside iCloud) on 25 Dec 2026.
+All commands were run in the project root through `.agents/check.sh` (mirrored outside iCloud, sequentially on 25 Dec 2026).
 
-### Final Cycle 3c re-check gates
+### Launch & Google Play TWA Hardening Pass final gate results (Worker C)
+
+| # | Command | Exit code | Verified result |
+|---|---|---|---|
+| 1 | `.agents/check.sh npm run preflight` | **0** | No env vars set: reported `MISSING` for all required vars, `WARN` for defaulted AI model vars, `SKIPPED` for live DB probe, `GO-LIVE READY: NO (10 missing items)`; zero crashes, zero secrets printed |
+| 2 | `.agents/check.sh npx tsc --noEmit` | **0** | Zero TypeScript errors |
+| 3 | `.agents/check.sh npm run lint` | **0** | `eslint . --max-warnings=0` — 0 errors, 0 warnings |
+| 4 | `.agents/check.sh npx vitest run` | **0** | **42 test files passed, 371 tests passed** (0 failed, 0 skipped), including `src/lib/platform/runtime.test.ts` (14 tests), `src/components/billing/PlanPanel.test.tsx` (2 tests), and `tests/api/health-and-assetlinks.test.ts` (6 tests) |
+| 5 | `.agents/check.sh npm run build` | **0** | Next.js 15.5.31 production build compiled successfully; **40 route entries** (18 static, 22 dynamic), 30 static pages generated; `/api/health`, `/.well-known/assetlinks.json`, `/robots.txt`, `/sitemap.xml`, and `/manifest.webmanifest` all present in the route manifest |
+| 6 | `.agents/check.sh npx playwright test --workers=1` | **0** | **270/270 passed** across all 6 viewports × Light/Dark layout projects and the 3 journey projects |
+| 7 | Manifest & Play Console audit | **0** | `src/app/manifest.ts` has `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and all 4 icon paths exist under `public/icons/`; `/privacy`, `/terms`, and `/settings` (Delete account) exist and build cleanly |
+
+### Prior final Cycle 3c re-check gates (pre-hardening baseline)
 
 | # | Command | Exit code | Verified result |
 |---|---|---|---|
@@ -127,8 +149,9 @@ GEMINI_MODEL=gemini-3.8-flash
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 PAYMONGO_SECRET_KEY=<sk_live_...>
 PAYMONGO_WEBHOOK_SECRET=<webhook secret from PayMongo>
-ANDROID_TWA_PACKAGE=<Play package id>
-ANDROID_TWA_SHA256=<Play App Signing SHA-256 fingerprint(s)>
+ANDROID_TWA_PACKAGE=<Play package id>                  # alias: ANDROID_TWA_PACKAGE_NAME
+ANDROID_TWA_SHA256=<Play App Signing SHA-256 fingerprint(s), comma-separated>  # alias: ANDROID_TWA_SHA256_FINGERPRINTS
+NEXT_PUBLIC_APP_CHANNEL=web|play_twa                    # optional; play_twa forces Play Store billing channel
 NEXT_PUBLIC_SUPPORT_EMAIL=<reachable support email>
 ```
 
@@ -139,3 +162,85 @@ NEXT_PUBLIC_SUPPORT_EMAIL=<reachable support email>
 **Step 4 — Configure live PayMongo**: install the `sk_live_` secret key and register the webhook endpoint `/api/billing/paymongo/webhook`; copy the returned webhook secret into `PAYMONGO_WEBHOOK_SECRET`. Verify livemode matching by confirming a live event is applied and a test event is ignored.
 
 **Step 5 — Deploy and package**: deploy to Vercel, verify `/.well-known/assetlinks.json` and `/manifest.webmanifest` resolve on the production domain with the configured TWA values, then wrap for Google Play via Bubblewrap/TWA and upload the Android App Bundle.
+
+## 7. Launch & Google Play TWA Hardening Pass Runbook
+
+### 7.1 Preflight before deploy
+
+Run from the project root with production env loaded (or populate `.env.local` / Vercel env):
+
+```bash
+npm run preflight
+```
+
+Interpretation (exit 0 means the script ran; examine every line, do not rely on exit code alone):
+
+- `[MISSING]` — required value absent; `GO-LIVE READY: NO (N missing items)`. Fix all missing items before launch.
+- `[WARN]` — non-blocking issue (e.g. default model in use, `sk_test_` PayMongo key still configured, invalid SHA-256/email/https URL, or `< 588` `bar_questions` seeded).
+- `[SKIPPED]` — live Supabase DB probe skipped because Supabase env is absent (demo mode) or `pg_class` is not exposed over PostgREST.
+- `[PASS]` — configured/accessible. Confirm `GO-LIVE READY: YES` (with zero missing items) before enabling live billing.
+- The script never prints secret values; it only reports configured/missing status.
+
+### 7.2 Vercel environment variable checklist
+
+Set in Vercel Project Settings → Environment Variables (Production), then redeploy:
+
+```
+NEXT_PUBLIC_SITE_URL=https://<domain>
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>        # alias: NEXT_PUBLIC_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=<service role key>                  # alias: SUPABASE_SECRET_KEY
+NEXT_PUBLIC_AUTH_GOOGLE=true|false
+GEMINI_API_KEY=<server-only key>
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+PAYMONGO_SECRET_KEY=<sk_live_...>
+PAYMONGO_WEBHOOK_SECRET=<webhook secret>
+ANDROID_TWA_PACKAGE=<Play package id>                         # alias: ANDROID_TWA_PACKAGE_NAME
+ANDROID_TWA_SHA256=<comma-separated SHA-256 fingerprints>     # alias: ANDROID_TWA_SHA256_FINGERPRINTS
+NEXT_PUBLIC_APP_CHANNEL=web|play_twa                          # optional; default web
+NEXT_PUBLIC_SUPPORT_EMAIL=<reachable support email>
+```
+
+### 7.3 Post-deploy verification commands
+
+```bash
+curl -sS https://<domain>/.well-known/assetlinks.json
+curl -sS https://<domain>/api/health
+```
+
+- `assetlinks.json` must return a JSON array with `relation: ["delegate_permission/common.handle_all_urls"]`, `target.namespace: "android_app"`, the expected `package_name`, and the Play App Signing SHA-256 fingerprint(s). An empty `[]` means `ANDROID_TWA_PACKAGE`/`ANDROID_TWA_SHA256` (or aliases) are not set on the deployment.
+- `/api/health` must return HTTP 200 JSON with `ok: true`, `mode: "live"` (when Supabase is configured), all four `checks.env` entries `configured`, and must never include secret values.
+- Also confirm `https://<domain>/robots.txt`, `https://<domain>/sitemap.xml`, and `https://<domain>/manifest.webmanifest` resolve (manifest must include `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and reachable `/icons/*` paths).
+
+### 7.4 Bubblewrap CLI / Play Store release checklist
+
+1. Install Bubblewrap CLI: `npm i -g @bubblewrap/cli`.
+2. Capture the **Play App Signing SHA-256 certificate fingerprint** from Google Play Console (Setup → App integrity → App signing key certificate). Put it in `ANDROID_TWA_SHA256` on Vercel (comma-separate if multiple), and add it to the Bubblewrap project when prompted.
+3. Initialize the TWA project against the production manifest:
+
+   ```bash
+   bubblewrap init --manifest https://<domain>/manifest.webmanifest
+   ```
+
+4. Verify/edit generated `twa-manifest.json` (or `bubblewrap init` answers):
+   - `packageId`: matches `ANDROID_TWA_PACKAGE` (e.g. `ph.jurisforge.app`).
+   - **`targetSdkVersion`: `36`** — required for Android 16 / Google Play submissions in 2026.
+   - `startUrl`: **`/?source=twa`** — this launch marker activates the Play Store billing suppression guardrail in `src/lib/platform/runtime.ts` (the web manifest keeps `/?source=pwa`).
+   - `display`: `standalone`, `orientation`: `any`/`default` (match manifest), `themeColor`/`backgroundColor`: `#F5F5F7`.
+   - Hosting: Digital Asset Links (`/.well-known/assetlinks.json`) served from the same domain with the Play App Signing SHA-256; include the upload key fingerprint too when testing local uploads.
+   - Verify the generated manifest/icon assets and signing key (create/upload an Android App Bundle with Play App Signing enabled).
+5. Build the release bundle:
+
+   ```bash
+   bubblewrap build
+   ```
+
+   This emits `app-release-bundle.aab` (plus `assetlinks.json` for verification). Upload the `.aab` to Google Play Console.
+
+### 7.5 Google Play Console declarations
+
+- **Data Safety form**: declare account creation/login, user content (essays, drafts, highlights), app activity/product interactions, and purchase history per the actual Supabase/PayMongo/Gemini data flows; mark data encrypted in transit; provide the privacy policy URL `https://<domain>/privacy`.
+- **Account Deletion URL**: Google Play requires a web-accessible account deletion path. Provide **`https://<domain>/settings`** (in-app Delete account flow with `DELETE` confirmation; also referenced from **`https://<domain>/privacy`** as the account deletion/privacy URL).
+- **Billing**: because the TWA suppresses PayMongo checkout inside the installed Play Store app (`play_twa` channel), confirm whether any Play-managed digital goods are offered before declaring in-app purchases; the Digital Goods API seam in `src/lib/platform/runtime.ts` is ready for a future Play Billing integration.
+- **App content**: confirm target audience, ads declaration (none), and that official questions are labelled as unofficial/AI study material.

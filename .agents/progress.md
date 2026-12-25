@@ -91,3 +91,17 @@ All commands run through `.agents/check.sh`:
 - `SHIP_REPORT.md` written at project root.
 
 **Cycles 1, 2, 3, 3b, and 3c are COMPLETE.** Rollback point: `f5eec37` (`tag: checkpoint-pre-ship`), branch `ship/production-release`. Owner must confirm Season Pass duration (270 days) and pricing (PHP 449 / PHP 2,499) before live billing.
+
+## Launch & Google Play TWA Hardening Pass — Final QA (Worker C) — COMPLETE
+
+Verified pre-hardening checkpoint: commit `114d43a` (`chore(release): verified production release checkpoint before TWA hardening`) on `ship/production-release`. Hardening changes sit on top of `114d43a` in the working tree. All gates run sequentially through `.agents/check.sh`:
+
+- [x] `npm run preflight` — exit 0. No env vars: reported `MISSING` for all required vars, `WARN` for defaulted AI model vars, `SKIPPED` for live DB probe, `GO-LIVE READY: NO (10 missing items)`; zero crashes, zero secrets printed.
+- [x] `npx tsc --noEmit` — exit 0.
+- [x] `npm run lint` — exit 0, 0 warnings (`eslint . --max-warnings=0`).
+- [x] `npx vitest run` — exit 0, **42 test files passed, 371 tests passed**, including `src/lib/platform/runtime.test.ts` (14 tests), `src/components/billing/PlanPanel.test.tsx` (2 tests), and `tests/api/health-and-assetlinks.test.ts` (6 tests).
+- [x] `npm run build` — exit 0, **40 route entries** (18 static, 22 dynamic), 30 static pages generated; `/api/health`, `/.well-known/assetlinks.json`, `/robots.txt`, `/sitemap.xml`, and `/manifest.webmanifest` all present in the built route manifest.
+- [x] `npx playwright test --workers=1` — exit 0, **270/270 passed** across all 6 viewports × Light/Dark and the 3 journey projects.
+- [x] Manifest & Play Console audit — `src/app/manifest.ts` has `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and all 4 icon files exist under `public/icons/`; `/privacy`, `/terms`, and `/settings` (Delete account) exist and build cleanly.
+
+Hardening pass added: `scripts/preflight-go-live.ts` + `npm run preflight`, `GET /api/health`, `/robots.txt`, `/sitemap.xml`, `X-Frame-Options: SAMEORIGIN`, `/.well-known/assetlinks.json` dual env aliases, and `src/lib/platform/runtime.ts` TWA detection + Play Store PayMongo suppression + Digital Goods API seam. `SHIP_REPORT.md` updated with updated gate numbers and the Launch & Google Play TWA Hardening Pass runbook. Worker C edited only `SHIP_REPORT.md` and `.agents/progress.md` after all gates passed.
