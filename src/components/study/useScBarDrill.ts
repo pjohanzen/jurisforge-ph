@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, api } from "@/lib/api/client";
+import {
+  filterVisibleQuestions,
+  isHiddenSensitiveQuestion,
+} from "@/lib/corpus/content-flags";
 import { useStudyStore } from "@/lib/store";
 import type { SpjiSubjectId } from "@/lib/types/domain";
 
@@ -21,13 +25,14 @@ const fetchIds = async (subject: SpjiSubjectId) => {
     source: "SC_BAR",
     limit: QUESTIONS_PER_SUBJECT,
   });
-  return questions.map((q) => q.id);
+  return filterVisibleQuestions(questions).map((q) => q.id);
 };
 
 /** The first question never answered, else the one answered longest ago. */
 export function pickDrillQuestion(ids: string[], answeredNewestFirst: string[]): string | undefined {
   let best: { id: string; age: number } | undefined;
   for (const id of ids) {
+    if (isHiddenSensitiveQuestion(id)) continue;
     const index = answeredNewestFirst.indexOf(id);
     const age = index === -1 ? Infinity : index;
     if (!best || age > best.age) best = { id, age };

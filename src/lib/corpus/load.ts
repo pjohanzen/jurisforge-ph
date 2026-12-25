@@ -8,6 +8,7 @@ import { splitCall } from "./split-call";
 
 /** data/ is copied into the serverless bundle by `outputFileTracingIncludes` in next.config.ts. */
 const CORPUS_DIRS = ["sc-bar", "quamto"] as const;
+const LICENSE_FILES = new Set(["LICENSE.json", "LICENSE.example.json"]);
 
 const entrySchema = z.object({
   id: z.string().min(1),
@@ -35,7 +36,9 @@ function load() {
   for (const dir of CORPUS_DIRS) {
     const full = path.join(root, dir);
     if (!existsSync(full)) continue;
-    for (const file of readdirSync(full).filter((f) => f.endsWith(".json")).sort()) {
+    for (const file of readdirSync(full)
+      .filter((f) => f.endsWith(".json") && !LICENSE_FILES.has(f))
+      .sort()) {
       entries.push(...z.array(entrySchema).parse(JSON.parse(readFileSync(path.join(full, file), "utf8"))));
     }
   }

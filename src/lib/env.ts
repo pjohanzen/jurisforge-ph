@@ -66,3 +66,8 @@ export function getSiteUrl(): string {
   if (!raw) return "http://localhost:3000";
   return raw.replace(/\/+$/, "");
 }
+
+/** True only after counsel has reviewed /privacy and /terms. */
+export function isLegalReviewed(): boolean {
+  return process.env.NEXT_PUBLIC_LEGAL_REVIEWED?.trim() === "true";
+}

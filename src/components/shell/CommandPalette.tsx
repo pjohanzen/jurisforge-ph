@@ -19,6 +19,7 @@ import { MiniMockQuotaDialog, useSessionLauncher } from "@/components/study/Sess
 import { Notice } from "@/components/ui/Notice";
 import { api } from "@/lib/api/client";
 import type { QuestionSummary } from "@/lib/contracts/api";
+import { filterVisibleQuestions } from "@/lib/corpus/content-flags";
 import { modalBackdrop, modalSurface } from "@/lib/motion";
 import { useStudyStore } from "@/lib/store";
 import { getAllBankQuestions } from "@/lib/syllabus/ph-subjects";
@@ -109,7 +110,7 @@ function Palette({ onClose, onOpenGenerator }: { onClose: () => void; onOpenGene
     const timer = setTimeout(() => {
       api
         .questions({ source: "SC_BAR", q: needle, limit: 5 }, controller.signal)
-        .then((res) => setPastBar(res.questions))
+        .then((res) => setPastBar(filterVisibleQuestions(res.questions)))
         .catch(() => undefined);
     }, 250);
     return () => {

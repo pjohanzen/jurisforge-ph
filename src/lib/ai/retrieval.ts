@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PH_CODALS } from "@/lib/codals/ph-codals";
+import { isHiddenSensitiveQuestion } from "@/lib/corpus/content-flags";
 import { getCorpusEntries } from "@/lib/corpus/load";
 import { getGeminiEnv } from "@/lib/env.server";
 import { getQuestionsBySpjiSubject } from "@/lib/syllabus/ph-subjects";
@@ -119,7 +120,12 @@ async function queryVectorExemplars(
     }
 
     return (data as MatchedBarQuestionRow[])
-      .filter((row) => typeof row.prompt_text === "string" && row.prompt_text.trim().length > 0)
+      .filter(
+        (row) =>
+          typeof row.prompt_text === "string" &&
+          row.prompt_text.trim().length > 0 &&
+          !isHiddenSensitiveQuestion(row.id)
+      )
       .slice(0, count)
       .map((row) => ({
         id: row.id,
@@ -140,7 +146,7 @@ function rankKeywordExemplars(
 ): RetrievedExemplar[] {
   const tokens = tokenize(queryText);
   const corpus = safeLoadCorpusEntries().filter(
-    (entry) => entry.spjiSubjectId === spjiSubjectId
+    (entry) => entry.spjiSubjectId === spjiSubjectId && !isHiddenSensitiveQuestion(entry.id)
   );
 
   if (corpus.length > 0) {
@@ -164,7 +170,9 @@ function rankKeywordExemplars(
   }
 
   // Fallback to bundled bank items if the disk corpus is not yet populated.
-  const bank = getQuestionsBySpjiSubject(spjiSubjectId);
+  const bank = getQuestionsBySpjiSubject(spjiSubjectId).filter(
+    (q) => !isHiddenSensitiveQuestion(q.id)
+  );
   return bank
     .map((q) => ({
       q,
@@ -267,6 +275,8 @@ export async function retrieveGroundingContext(options: {
       }
     }
   }
+
+  exemplars = exemplars.filter((ex) => !isHiddenSensitiveQuestion(ex.id));
 
   const codals = rankCodals(options.spjiSubjectId, options.queryText, maxCodals);
 

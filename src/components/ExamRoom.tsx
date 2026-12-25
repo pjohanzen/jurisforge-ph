@@ -94,6 +94,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Notice } from "@/components/ui/Notice";
 import { api } from "@/lib/api/client";
 import { LIMITS } from "@/lib/contracts/api";
+import { isHiddenSensitiveQuestion } from "@/lib/corpus/content-flags";
 import { addHighlight, formatTime } from "@/lib/exam-utils";
 import { springs } from "@/lib/motion";
 import { useStudyStore } from "@/lib/store";
@@ -126,13 +127,25 @@ const clockTime = (date = new Date()) =>
 export default function ExamRoom({ sessionId }: { sessionId: string }) {
   const { setExamMode } = useMascot();
   const userId = useStudyStore((s) => s.activeUserId);
-  const state = useExamQuestion(sessionId);
+  const hidden = isHiddenSensitiveQuestion(sessionId);
+  const state = useExamQuestion(hidden ? undefined : sessionId);
 
   useEffect(() => {
     setExamMode(true);
     return () => setExamMode(false);
   }, [setExamMode]);
 
+  if (hidden) {
+    return (
+      <ExamNotFound
+        title="We could not find that question"
+        href="/subjects"
+        action="Choose another question"
+      >
+        The link may be old or mistyped. Nothing you wrote has been removed.
+      </ExamNotFound>
+    );
+  }
   if (state.status === "loading") return <ExamSkeleton label="Loading the question" />;
   if (state.status === "not_found") {
     return (

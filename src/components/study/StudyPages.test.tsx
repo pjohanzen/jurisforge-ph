@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DEFAULT_PROFILE, useStudyStore } from "@/lib/store";
@@ -233,6 +233,9 @@ describe("PastBarQuestionsBrowser", () => {
     vi.clearAllMocks();
     window.history.replaceState(null, "", "/subjects");
   });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
   it("lists past Bar questions from api.questions and syncs filters to the URL", async () => {
     const user = userEvent.setup();
@@ -270,5 +273,59 @@ describe("PastBarQuestionsBrowser", () => {
       expect(window.location.search).toContain("subject=civil");
       expect(window.location.search).toContain("year=2026");
     });
+  });
+
+  it("shows a content note in note mode and hides the flagged row in hide mode", async () => {
+    const sensitiveRow = {
+      id: "sc-2024-criminal-20",
+      sourceType: "SC_BAR" as const,
+      sourceLabel: "2024 Bar · Criminal Law · Q20",
+      spjiSubjectId: "criminal" as const,
+      subject: "CRIMINAL LAW",
+      topic: "Question 20",
+      barYear: 2024,
+      questionNumber: 20,
+      preview: "AAA executed a sworn complaint-affidavit...",
+    };
+    const normalRow = {
+      id: "sc-2024-criminal-19",
+      sourceType: "SC_BAR" as const,
+      sourceLabel: "2024 Bar · Criminal Law · Q19",
+      spjiSubjectId: "criminal" as const,
+      subject: "CRIMINAL LAW",
+      topic: "Question 19",
+      barYear: 2024,
+      questionNumber: 19,
+      preview: "A separate criminal question...",
+    };
+
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "note");
+    mockQuestions.mockResolvedValue({
+      questions: [normalRow, sensitiveRow],
+      total: 2,
+      years: [2024],
+    });
+    const noteView = render(<PastBarQuestionsBrowser />);
+    expect(
+      await screen.findByText(
+        "Content note: this question involves the sexual abuse of a minor."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText("2024 Bar · Criminal Law · Q20")).toBeInTheDocument();
+    noteView.unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "hide");
+    mockQuestions.mockResolvedValue({
+      questions: [normalRow, sensitiveRow],
+      total: 2,
+      years: [2024],
+    });
+    render(<PastBarQuestionsBrowser />);
+    await waitFor(() => {
+      expect(screen.getByText("2024 Bar · Criminal Law · Q19")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("2024 Bar · Criminal Law · Q20")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Content note:/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 question")).toBeInTheDocument();
   });
 });

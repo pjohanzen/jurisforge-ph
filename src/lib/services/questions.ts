@@ -7,6 +7,7 @@ import type {
   QuestionListResponse,
   QuestionSummary,
 } from "@/lib/contracts/api";
+import { isHiddenSensitiveQuestion } from "@/lib/corpus/content-flags";
 import {
   corpusEntryToQuestion,
   getCorpusQuestion,
@@ -121,8 +122,9 @@ function filterAndPaginate(
   allQuestions: ExamQuestion[],
   query: ParsedQuery
 ): QuestionListResponse {
+  const visible = allQuestions.filter((q) => !isHiddenSensitiveQuestion(q.id));
   // Filter by subject and source first so `years` reflects the active subject/source filter.
-  const subjectSourceFiltered = allQuestions.filter((q) => {
+  const subjectSourceFiltered = visible.filter((q) => {
     if (query.subject && q.spjiSubjectId !== query.subject) return false;
     if (query.source && q.sourceType !== query.source) return false;
     return true;

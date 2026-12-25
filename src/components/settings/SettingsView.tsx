@@ -12,6 +12,7 @@ import {
   getPlanDisplayName,
 } from "@/components/billing/upgrade-copy";
 import { getBarYearHint, getBarYearOptions } from "@/components/onboarding/onboarding-logic";
+import { SupportContact } from "@/components/legal/LegalPage";
 import { useSession } from "@/components/session/SessionProvider";
 import { ClearDeviceData, DeleteAccount } from "@/components/settings/DangerActions";
 import { PageShell } from "@/components/ui/PageShell";
@@ -181,6 +182,10 @@ export function SettingsView() {
                   </form>
                   <DeleteAccount />
                 </div>
+                <p className="text-[13px] leading-relaxed text-ink-secondary">
+                  Need help or cannot sign in to delete your account? Write to{" "}
+                  <SupportContact />.
+                </p>
               </Section>
             )
           )}

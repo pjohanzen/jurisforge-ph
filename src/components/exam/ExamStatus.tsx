@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import type { ApiError } from "@/lib/api/client";
+import { sensitiveContentNote } from "@/lib/corpus/content-flags";
 import type { ExamQuestion } from "@/lib/types/domain";
 
 /** Full-page loading state for the exam and review screens. */
@@ -91,24 +92,30 @@ export function ExamLoadError({
 
 /** Where the question came from. SC Bar items link the paper and claim no official answer. */
 export function ExamSourceLine({ question }: { question: ExamQuestion }) {
+  const contentNote = sensitiveContentNote(question.id);
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted">
-      <span className="font-mono font-medium text-ink-secondary">{question.sourceLabel}</span>
-      {question.sourceType === "SC_BAR" && (
-        <>
-          {question.sourceUrl && (
-            <a
-              href={question.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1 font-medium text-accent-primary hover:underline sm:min-h-0"
-            >
-              Official questionnaire (PDF) <ExternalLink size={10} aria-hidden="true" />
-            </a>
-          )}
-          <span>The Court publishes no official answer.</span>
-        </>
+    <>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted">
+        <span className="font-mono font-medium text-ink-secondary">{question.sourceLabel}</span>
+        {question.sourceType === "SC_BAR" && (
+          <>
+            {question.sourceUrl && (
+              <a
+                href={question.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center gap-1 font-medium text-accent-primary hover:underline sm:min-h-0"
+              >
+                Official questionnaire (PDF) <ExternalLink size={10} aria-hidden="true" />
+              </a>
+            )}
+            <span>The Court publishes no official answer.</span>
+          </>
+        )}
+      </p>
+      {contentNote && (
+        <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{contentNote}</p>
       )}
-    </p>
+    </>
   );
 }

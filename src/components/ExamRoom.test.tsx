@@ -314,3 +314,54 @@ describe("ExamRoom corpus questions", () => {
     expect(await screen.findByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
   });
 });
+
+describe("ExamRoom sensitive question", () => {
+  const sensitiveId = "sc-2024-criminal-20";
+  const sensitiveQuestion: ExamQuestion = {
+    id: sensitiveId,
+    spjiSubjectId: "criminal",
+    subject: "CRIMINAL LAW",
+    topic: "Question 20",
+    yearLevel: "Bar Review",
+    mode: "SC_BAR",
+    difficulty: "BAR_STANDARD",
+    cutOffLabel: "",
+    sourceType: "SC_BAR",
+    sourceLabel: "2024 Bar · Criminal Law · Q20",
+    sourceUrl: "https://sc.judiciary.gov.ph/q.pdf",
+    barYear: 2024,
+    questionNumber: 20,
+    factPattern: "AAA executed a sworn complaint-affidavit.",
+    questionPrompt: "Prepare the information.",
+    controllingDoctrines: [],
+    materialFacts: [],
+    timeLimitSeconds: 720,
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("shows the not-found page and makes no question request in hide mode", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "hide");
+    vi.mocked(api.question).mockReset();
+    render(<ExamRoom sessionId={sensitiveId} />);
+    expect(await screen.findByText("We could not find that question")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your answer" })).toBeNull();
+    expect(api.question).not.toHaveBeenCalled();
+  });
+
+  it("shows the content note where the facts are shown in note mode", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "note");
+    vi.mocked(api.question).mockReset();
+    vi.mocked(api.question).mockResolvedValue({ question: sensitiveQuestion });
+    vi.mocked(api.questions).mockResolvedValue({ questions: [], total: 0, years: [] });
+    render(<ExamRoom sessionId={sensitiveId} />);
+    expect(
+      await screen.findByText(
+        "Content note: this question involves the sexual abuse of a minor."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
+  });
+});

@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isHiddenSensitiveQuestion } from "@/lib/corpus/content-flags";
 import { getCorpusQuestions } from "@/lib/corpus/load";
 import { computeSessionReport } from "@/lib/exam/session-report";
 import { AppHttpError } from "@/lib/http/errors";
@@ -88,7 +89,9 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 const officialQuestions = () =>
-  getCorpusQuestions().filter((question) => question.sourceType === "SC_BAR");
+  getCorpusQuestions().filter(
+    (question) => question.sourceType === "SC_BAR" && !isHiddenSensitiveQuestion(question.id)
+  );
 
 function pickForSubject(
   pool: ExamQuestion[],
@@ -123,7 +126,7 @@ function pickForSubject(
 
   if (chosen.length < count) {
     const bankForSubject = getQuestionsBySpjiSubject(spjiSubjectId).filter(
-      (q) => !excludeIds.has(q.id)
+      (q) => !excludeIds.has(q.id) && !isHiddenSensitiveQuestion(q.id)
     );
     takeFrom(shuffle(bankForSubject.filter((q) => !answeredIds.has(q.id))));
     takeFrom(shuffle(bankForSubject.filter((q) => answeredIds.has(q.id))));
@@ -139,12 +142,13 @@ export function buildSessionQuestions(options: {
   answeredIds: Set<string>;
 }): { title: string; questions: ExamQuestion[] } {
   const excludeIds = new Set<string>();
+  const scBarPool = options.scBarPool.filter((q) => !isHiddenSensitiveQuestion(q.id));
 
   if (options.kind === "MOCK_BAR_6") {
     const questions: ExamQuestion[] = [];
     for (const subject of spjiBarSubjects) {
       const picked = pickForSubject(
-        options.scBarPool,
+        scBarPool,
         subject.id,
         options.answeredIds,
         excludeIds,
@@ -161,7 +165,7 @@ export function buildSessionQuestions(options: {
   if (options.focusSubjectId) {
     const meta = spjiBarSubjects.find((s) => s.id === options.focusSubjectId);
     const questions = pickForSubject(
-      options.scBarPool,
+      scBarPool,
       options.focusSubjectId,
       options.answeredIds,
       excludeIds,
@@ -177,7 +181,7 @@ export function buildSessionQuestions(options: {
   const questions: ExamQuestion[] = [];
   for (const subject of chosenSubjects) {
     const picked = pickForSubject(
-      options.scBarPool,
+      scBarPool,
       subject.id,
       options.answeredIds,
       excludeIds,
@@ -191,7 +195,7 @@ export function buildSessionQuestions(options: {
     const fallbackSubject = pickRandom(spjiBarSubjects);
     if (!fallbackSubject) break;
     const extra = pickForSubject(
-      options.scBarPool,
+      scBarPool,
       fallbackSubject.id,
       options.answeredIds,
       excludeIds,

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pickDrillQuestion } from "./useScBarDrill";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("pickDrillQuestion", () => {
   it("opens the first question the student has not answered", () => {
@@ -10,5 +14,16 @@ describe("pickDrillQuestion", () => {
   });
   it("has nothing to offer without official questions", () => {
     expect(pickDrillQuestion([], ["q1"])).toBeUndefined();
+  });
+  it("skips a hidden sensitive question in hide mode", () => {
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "hide");
+    expect(pickDrillQuestion(["sc-2024-criminal-20", "q2"], [])).toBe("q2");
+    expect(pickDrillQuestion(["sc-2024-criminal-20"], [])).toBeUndefined();
+  });
+  it("keeps a sensitive question eligible in note mode", () => {
+    vi.stubEnv("NEXT_PUBLIC_SENSITIVE_QUESTIONS", "note");
+    expect(pickDrillQuestion(["sc-2024-criminal-20", "q2"], [])).toBe(
+      "sc-2024-criminal-20"
+    );
   });
 });

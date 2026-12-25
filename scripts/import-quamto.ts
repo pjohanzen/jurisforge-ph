@@ -21,6 +21,7 @@ import {
   parseQuamtoJson,
   validateAndNormalizeQuamtoRows,
 } from "./lib/quamto";
+import { quamtoLicensePath, requireQuamtoGate } from "./lib/quamto-license";
 
 interface CliOptions {
   input: string;
@@ -86,6 +87,7 @@ function detectFormat(filePath: string, override?: "csv" | "json"): "csv" | "jso
 
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
+  requireQuamtoGate(quamtoLicensePath(process.cwd()), "import");
   if (!fs.existsSync(opts.input)) {
     throw new Error(`Input file not found: ${opts.input}`);
   }

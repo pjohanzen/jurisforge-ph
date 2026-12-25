@@ -8,6 +8,10 @@ import { Notice } from "@/components/ui/Notice";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { ApiError, api } from "@/lib/api/client";
 import type { QuestionSummary } from "@/lib/contracts/api";
+import {
+  filterVisibleQuestions,
+  sensitiveContentNote,
+} from "@/lib/corpus/content-flags";
 import { spjiBarSubjects } from "@/lib/syllabus/ph-subjects";
 import type { SpjiSubjectId } from "@/lib/types/domain";
 
@@ -142,14 +146,16 @@ export function PastBarQuestionsBrowser({
       )
       .then((res) => {
         if (!mountedRef.current) return;
-        const lastPage = Math.max(1, Math.ceil(res.total / PAGE_SIZE));
+        const visible = filterVisibleQuestions(res.questions);
+        const visibleTotal = Math.max(0, res.total - (res.questions.length - visible.length));
+        const lastPage = Math.max(1, Math.ceil(visibleTotal / PAGE_SIZE));
         if (filters.page > lastPage) {
           // An old link can point past the end of the list.
           setFilters((prev) => ({ ...prev, page: lastPage }));
           return;
         }
-        setQuestions(res.questions);
-        setTotal(res.total);
+        setQuestions(visible);
+        setTotal(visibleTotal);
         setYears(res.years);
         setLoading(false);
       })
@@ -371,39 +377,47 @@ export function PastBarQuestionsBrowser({
         ) : (
           <>
             <div className="divide-y divide-border-default">
-              {questions.map((item) => (
-                <Link
-                  key={item.id}
-                  href={`/exam/${item.id}`}
-                  className="group flex items-start justify-between gap-4 px-5 py-4 transition-colors hover:bg-subtle"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink group-hover:text-accent-primary">
-                        <FileText
-                          size={14}
-                          aria-hidden="true"
-                          className="shrink-0 text-accent-primary"
-                        />
-                        {item.sourceLabel}
-                      </span>
-                      {item.topic && item.topic !== item.sourceLabel && (
-                        <span className="rounded-[6px] bg-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
-                          {item.topic}
+              {questions.map((item) => {
+                const contentNote = sensitiveContentNote(item.id);
+                return (
+                  <Link
+                    key={item.id}
+                    href={`/exam/${item.id}`}
+                    className="group flex items-start justify-between gap-4 px-5 py-4 transition-colors hover:bg-subtle"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink group-hover:text-accent-primary">
+                          <FileText
+                            size={14}
+                            aria-hidden="true"
+                            className="shrink-0 text-accent-primary"
+                          />
+                          {item.sourceLabel}
                         </span>
+                        {item.topic && item.topic !== item.sourceLabel && (
+                          <span className="rounded-[6px] bg-subtle px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                            {item.topic}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-ink-secondary">
+                        {item.preview}
+                      </p>
+                      {contentNote && (
+                        <p className="mt-1 text-[12px] leading-relaxed text-ink-muted">
+                          {contentNote}
+                        </p>
                       )}
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-ink-secondary">
-                      {item.preview}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    size={16}
-                    aria-hidden="true"
-                    className="mt-1 shrink-0 text-ink-muted transition-transform duration-200 ease-apple group-hover:translate-x-0.5 group-hover:text-ink"
-                  />
-                </Link>
-              ))}
+                    <ChevronRight
+                      size={16}
+                      aria-hidden="true"
+                      className="mt-1 shrink-0 text-ink-muted transition-transform duration-200 ease-apple group-hover:translate-x-0.5 group-hover:text-ink"
+                    />
+                  </Link>
+                );
+              })}
             </div>
 
             {total > PAGE_SIZE && (

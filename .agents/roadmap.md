@@ -66,7 +66,13 @@ Ranked by impact on security, data loss, grading accuracy, and legal accuracy.
 
 1. **P2**: A draft written while signed out is adopted by the next account to sign in (only reachable after a mid-essay sign-in expiry in live mode).
 2. **P2**: An old auth-resume record without `ownerId` is rejected for everyone.
-3. **Owner decisions pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.
+3. **Owner decisions pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor). Done: project moved out of iCloud to `/Users/pjohanzen/Dev/jurisforge-ph`, pending deletion of the iCloud backup by the owner.
+
+## Cycle 7 (pre-go-live owner prep) — IN PROGRESS
+
+- 7A2 (tooling/docs): `.agents/check.sh` runs in place through `.agents/heavy.sh` outside iCloud (mirror kept only under iCloud); stray iCloud conflict copy in `.git/objects/e6` removed and `git fsck --full` clean; `SHIP_REPORT.md` updated with Moved out of iCloud, current go-live runbook, Counsel review required before production, and Content rating (Play Console IARC); handoff and roadmap updated.
+- 7B (code): new settings `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_REVIEWED`, `NEXT_PUBLIC_SENSITIVE_QUESTIONS`, `ALLOW_UNLICENSED_QUAMTO`; `/privacy` and `/terms` draft banner until counsel sign-off; content note/hide for `sc-2024-criminal-20`; QuAMTO licence guard.
+- 7C: QA gate and commit.
 
 ### Fixed in Cycle 6
 

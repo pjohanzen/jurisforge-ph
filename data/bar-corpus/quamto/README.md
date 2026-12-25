@@ -10,6 +10,15 @@ The University of Santo Tomas (UST) Faculty of Civil Law / Academics Committee h
 - **All imported data files in this directory are git-ignored** (only this `README.md` and `.gitignore` are tracked).
 - **Only operators who hold a licensed or authorized copy of QuAMTO** may run the importer locally to populate their own deployment.
 
+## Licence gate
+
+Before `scripts/import-quamto.ts` imports rows or `scripts/seed-bar-corpus.ts` seeds QUAMTO rows, both scripts require `data/bar-corpus/quamto/LICENSE.json`. The file must be a JSON object with non-empty strings for every field: `licensor`, `licensee`, `scope`, `grantedOn`, `confirmedBy` and `evidence`. Placeholder values with angle brackets such as `<licensor name>` are rejected. Copy `LICENSE.example.json` and replace every placeholder with the real details; `LICENSE.json` stays git-ignored.
+
+- If `LICENSE.json` is missing or fails the check, import and seeding of QUAMTO rows refuse to run.
+- For local testing only, `ALLOW_UNLICENSED_QUAMTO=true` bypasses the gate and prints a loud warning. Never set it in a deployed environment.
+- SC Bar seeding does not need the licence record and keeps working unchanged.
+- `npm run preflight` reports the QuAMTO licence as `CONFIRMED`, `NOT CONFIRMED`, or `no QuAMTO data` when no QUAMTO data files exist.
+
 ## How to Import
 
 ```bash

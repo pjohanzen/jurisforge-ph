@@ -7,10 +7,10 @@
 - **last_green_commit**: `187a0d03c88c12066b2cefdafde262df852642cb`
 - **rollback points**: `f5eec37` (tag `checkpoint-pre-ship`), `114d43a`
 - **current_cycle**: 7
-- **status**: READY_TO_SHIP
+- **status**: RUNNING
 - **in_flight_or_open_defects**: none blocking; P2 items in roadmap
-- **next_exact_action**: Owner go-live steps in SHIP_REPORT.md; optional Cycle 7 for the P2 items
-- **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.
+- **next_exact_action**: 7B code + 7A2 docs, then 7C QA gate and commit
+- **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor). Done: project moved out of iCloud to `/Users/pjohanzen/Dev/jurisforge-ph` (pending deletion of the iCloud backup by the owner).
 
 ## Locked decisions
 
@@ -25,10 +25,11 @@
 9. Refunds are capped at 12 per user per Manila day; a failed save refunds the daily quota but not the per-minute count. A PayMongo livemode mismatch gets 200 + warning with no grant; an unknown checkout gets 500 so PayMongo retries. Library pages are at most 100 essays with an opaque cursor, and a malformed cursor gets 400.
 10. In a Play Store TWA (start URL `/?source=twa`), PayMongo checkout is hidden; the web keeps PayMongo. The web manifest `start_url` stays `/?source=pwa`.
 11. Pricing PHP 449 / 30 days and PHP 2,499 / 270-day season pass are PENDING owner confirmation.
-12. The project lives in iCloud-synced Documents: run every check through `.agents/check.sh`, with one heavy command at a time.
+12. Project lives at /Users/pjohanzen/Dev/jurisforge-ph (moved out of iCloud on 25 Dec 2026; the iCloud copy is a backup until the owner deletes it). .agents/check.sh runs in place.
 
 ## Handoff log
 
 - 2026-12-25 15:55 PST, Gemini Neon High -> Opus 5.5 High, reason: user switched the lead model with the bidirectional failover prompt.
 - Cycles 4-5 green under Opus 5.5 High (commit `6cfa8ae`; all gates green, Worker 5C).
 - Cycle 6 green under Opus 5.5 High; READY_TO_SHIP pending owner decisions
+- 2026-12-25: Cycle 7 RUNNING (pre-go-live owner prep). 7A2 tooling/docs (check.sh runs in place outside iCloud, stray git conflict copy removed, SHIP_REPORT runbook/counsel/IARC sections, handoff/roadmap) and 7B code in progress; next 7C QA gate and commit.

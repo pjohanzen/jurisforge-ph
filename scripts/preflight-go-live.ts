@@ -1,8 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { PLAN_OFFERS, formatPeso } from "../src/lib/billing/plans";
+import {
+  checkQuamtoLicenseFile,
+  listQuamtoDataFiles,
+  QUAMTO_LICENSE_FILE,
+} from "./lib/quamto-license";
 
-type CheckStatus = "PASS" | "WARN" | "MISSING" | "SKIPPED";
+type CheckStatus = "PASS" | "WARN" | "MISSING" | "SKIPPED" | "PENDING";
 
 const REQUIRED_TABLES = [
   "profiles",
@@ -21,10 +27,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let missingCount = 0;
 let warnCount = 0;
+let pendingCount = 0;
 
 function record(status: CheckStatus, label: string, detail: string): void {
   if (status === "MISSING") missingCount += 1;
   if (status === "WARN") warnCount += 1;
+  if (status === "PENDING") pendingCount += 1;
   console.log(`[${status}] ${label}: ${detail}`);
 }
 
@@ -213,6 +221,53 @@ function checkPayMongoEnv(): void {
   }
 }
 
+function checkPricing(): void {
+  const summary = PLAN_OFFERS.map(
+    (offer) => `${formatPeso(offer.priceCentavos)} for ${offer.accessDays} days`
+  ).join(", ");
+  record(
+    "PASS",
+    "Pricing",
+    `${summary} (confirm before switching to live PayMongo keys)`
+  );
+}
+
+function checkSupportAndLegalEnv(): void {
+  const supportEmail = readEnv("NEXT_PUBLIC_SUPPORT_EMAIL");
+  if (!supportEmail) {
+    record("MISSING", "NEXT_PUBLIC_SUPPORT_EMAIL", "MISSING");
+  } else if (!EMAIL_PATTERN.test(supportEmail)) {
+    record("WARN", "NEXT_PUBLIC_SUPPORT_EMAIL", "FORMAT ERROR (invalid email address)");
+  } else {
+    record("PASS", "NEXT_PUBLIC_SUPPORT_EMAIL", "CONFIGURED");
+  }
+
+  if (readEnv("NEXT_PUBLIC_LEGAL_REVIEWED") === "true") {
+    record("PASS", "NEXT_PUBLIC_LEGAL_REVIEWED", "CONFIRMED");
+  } else {
+    record(
+      "PENDING",
+      "NEXT_PUBLIC_LEGAL_REVIEWED",
+      "PENDING (counsel review of /privacy and /terms)"
+    );
+  }
+}
+
+function checkQuamtoLicence(rootDir: string): void {
+  const quamtoDir = path.join(rootDir, "data", "bar-corpus", "quamto");
+  const dataFiles = listQuamtoDataFiles(quamtoDir);
+  if (dataFiles.length === 0) {
+    record("PASS", "QUAMTO licence", "no QUAMTO data");
+    return;
+  }
+  const result = checkQuamtoLicenseFile(path.join(quamtoDir, QUAMTO_LICENSE_FILE));
+  if (result.ok) {
+    record("PASS", "QUAMTO licence", "CONFIRMED");
+  } else {
+    record("WARN", "QUAMTO licence", `NOT CONFIRMED (${result.reason})`);
+  }
+}
+
 function checkTwaEnv(): void {
   const packageName = readEnv("ANDROID_TWA_PACKAGE");
   const packageAlias = readEnv("ANDROID_TWA_PACKAGE_NAME");
@@ -267,14 +322,6 @@ function checkTwaEnv(): void {
     }
   }
 
-  const supportEmail = readEnv("NEXT_PUBLIC_SUPPORT_EMAIL");
-  if (!supportEmail) {
-    record("MISSING", "NEXT_PUBLIC_SUPPORT_EMAIL", "MISSING");
-  } else if (!EMAIL_PATTERN.test(supportEmail)) {
-    record("WARN", "NEXT_PUBLIC_SUPPORT_EMAIL", "INVALID email format");
-  } else {
-    record("PASS", "NEXT_PUBLIC_SUPPORT_EMAIL", "CONFIGURED");
-  }
 }
 
 function sanitizeErrorMessage(message: string): string {
@@ -416,16 +463,31 @@ async function main(): Promise<void> {
   checkPayMongoEnv();
 
   console.log("");
+  console.log("Pricing");
+  checkPricing();
+
+  console.log("");
   console.log("Android TWA / Play Store");
   checkTwaEnv();
+
+  console.log("");
+  console.log("Support and legal");
+  checkSupportAndLegalEnv();
+
+  console.log("");
+  console.log("QuAMTO licence");
+  checkQuamtoLicence(rootDir);
 
   console.log("");
   console.log("Database");
   await probeLiveSupabase();
 
   console.log("");
-  if (missingCount > 0) {
-    console.log(`GO-LIVE READY: NO (${missingCount} missing items)`);
+  if (missingCount > 0 || pendingCount > 0) {
+    const parts: string[] = [];
+    if (missingCount > 0) parts.push(`${missingCount} missing items`);
+    if (pendingCount > 0) parts.push(`${pendingCount} pending items`);
+    console.log(`GO-LIVE READY: NO (${parts.join(", ")})`);
   } else if (warnCount > 0) {
     console.log(`GO-LIVE READY: YES (${warnCount} warnings)`);
   } else {

@@ -1,4 +1,6 @@
 import { PageShell } from "@/components/ui/PageShell";
+import { isLegalReviewed } from "@/lib/env";
+import { getSupportEmail, SUPPORT_EMAIL_FALLBACK } from "@/lib/support";
 
 export function LegalPage({
   title,
@@ -13,6 +15,11 @@ export function LegalPage({
 }) {
   return (
     <PageShell width="reading" eyebrow={`Last updated ${updated}`} title={title} description={intro}>
+      {!isLegalReviewed() && (
+        <p className="mb-6 text-[13px] leading-relaxed text-ink-secondary">
+          This page is a draft and is being reviewed before launch.
+        </p>
+      )}
       <article className="space-y-8 text-[15px] leading-relaxed text-ink-secondary [&_a]:text-accent-primary [&_a]:underline [&_h2]:text-[17px] [&_h2]:font-semibold [&_h2]:text-ink [&_li]:mt-1.5 [&_p]:mt-2 [&_section]:scroll-mt-20 [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5">
         {children}
       </article>
@@ -22,10 +29,10 @@ export function LegalPage({
 
 /** Google Play requires a reachable contact, so a missing one must be visible, never invented. */
 export function SupportContact() {
-  const email = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim();
+  const email = getSupportEmail();
   return email ? (
     <a href={`mailto:${email}`}>{email}</a>
   ) : (
-    <strong>[support contact not configured yet]</strong>
+    <span>{SUPPORT_EMAIL_FALLBACK}</span>
   );
 }

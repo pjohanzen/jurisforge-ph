@@ -111,9 +111,26 @@ describe("scripts/seed-bar-corpus helpers", () => {
         ])
       );
 
-      const loaded = loadCorpusFiles(tmpDir);
+      expect(() => loadCorpusFiles(tmpDir, {})).toThrow(/QuAMTO seed refused/);
+
+      writeFileSync(
+        path.join(qDir, "LICENSE.json"),
+        JSON.stringify({
+          licensor: "Example Licensor",
+          licensee: "Example Licensee",
+          scope: "Local review use only",
+          grantedOn: "2026-12-01",
+          confirmedBy: "Example Reviewer",
+          evidence: "Signed agreement ref 123",
+        })
+      );
+
+      const loaded = loadCorpusFiles(tmpDir, {});
       expect(loaded.files).toHaveLength(2);
       expect(loaded.entries).toHaveLength(2);
+      expect(
+        loadCorpusFiles(tmpDir, { ALLOW_UNLICENSED_QUAMTO: "true" }).entries
+      ).toHaveLength(2);
 
       // Adding duplicate contentHash throws
       writeFileSync(

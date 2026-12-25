@@ -5,6 +5,12 @@ import { GoogleGenAI } from "@google/genai";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { BarCorpusEntry } from "../src/lib/types/domain";
+import {
+  listQuamtoDataFiles,
+  QUAMTO_LICENSE_FILE,
+  requireQuamtoGate,
+  type QuamtoGateEnv,
+} from "./lib/quamto-license";
 
 const EMBEDDING_DIM = 768;
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
@@ -134,20 +140,27 @@ function extractRawItems(parsed: unknown, filePath: string): unknown[] {
   );
 }
 
-export function loadCorpusFiles(rootDir: string): LoadedCorpus {
-  const subdirs = [
-    path.join(rootDir, "data", "bar-corpus", "sc-bar"),
-    path.join(rootDir, "data", "bar-corpus", "quamto"),
-  ];
+export function loadCorpusFiles(
+  rootDir: string,
+  env: QuamtoGateEnv = process.env
+): LoadedCorpus {
+  const scBarDir = path.join(rootDir, "data", "bar-corpus", "sc-bar");
+  const quamtoDir = path.join(rootDir, "data", "bar-corpus", "quamto");
 
   const files: string[] = [];
-  for (const dir of subdirs) {
-    if (!existsSync(dir)) continue;
-    const jsonFiles = readdirSync(dir)
-      .filter((name) => name.endsWith(".json"))
-      .sort()
-      .map((name) => path.join(dir, name));
-    files.push(...jsonFiles);
+  if (existsSync(scBarDir)) {
+    files.push(
+      ...readdirSync(scBarDir)
+        .filter((name) => name.endsWith(".json"))
+        .sort()
+        .map((name) => path.join(scBarDir, name))
+    );
+  }
+
+  const quamtoFiles = listQuamtoDataFiles(quamtoDir);
+  if (quamtoFiles.length > 0) {
+    requireQuamtoGate(path.join(quamtoDir, QUAMTO_LICENSE_FILE), "seed", env);
+    files.push(...quamtoFiles.map((name) => path.join(quamtoDir, name)));
   }
 
   const entries: BarCorpusEntry[] = [];

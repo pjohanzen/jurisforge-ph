@@ -1,7 +1,7 @@
 # JurisForge PH — Ship Report
 
 Date: 25 December 2026
-Repository: `/Users/pjohanzen/Documents/stuff/Law App`
+Repository: `/Users/pjohanzen/Dev/jurisforge-ph` (moved out of iCloud on 25 Dec 2026; see Section 6)
 Branch: `ship/production-release`
 Verified pre-hardening checkpoint: commit `114d43a` (`chore(release): verified production release checkpoint before TWA hardening`)
 Previous rollback checkpoint: commit `f5eec37` (`tag: checkpoint-pre-ship`)
@@ -127,63 +127,24 @@ All commands were run in the project root through `.agents/check.sh` (mirrored o
   - `src/components/ExamRoom.test.tsx` ThemeCycleButton mock completed.
   - `tests/api/grade.test.ts` enforceWriteLimit mock completed.
 
-## 6. Owner Decisions Needed & Exact 5-Step Go-Live Checklist
+## 6. Moved out of iCloud
 
-### Owner decisions to confirm before charging users
+- The project now lives at `/Users/pjohanzen/Dev/jurisforge-ph` (branch `ship/production-release`). It was moved out of iCloud on 25 December 2026; `.agents/MOVE.md` records the move.
+- The old iCloud folder `/Users/pjohanzen/Documents/stuff/Law App` is kept as a backup until the owner confirms the new copy is good, and is then deleted by hand. Commands and paths in earlier sections that mention the iCloud folder describe the old location.
+- `.agents/check.sh` now runs commands in place (through `.agents/heavy.sh`, one heavy command at a time) whenever the project root is outside `~/Documents` and `~/Desktop`: no mirror and no rsync. Under iCloud (`~/Documents` or `~/Desktop`) it keeps the old mirror behaviour.
+- One stray iCloud conflict copy in the new repo, `.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391 2`, was verified byte-identical to the real empty-blob object file beside it and deleted. `git fsck --full` now exits 0 and reports only the valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` (no bad sha1 file).
 
-1. **Season Pass duration**: current implementation = **270 days** (chosen by the team; not specified in `docs/product-roadmap.md`).
-2. **Pricing**: current implementation = **PHP 449** and **PHP 2,499** (from the product roadmap). Confirm these before enabling live PayMongo.
+## 7. Go-live runbook (current — exact commands)
 
-### Go-live checklist (exact order)
+Run every command from `~/Dev/jurisforge-ph` (`cd ~/Dev/jurisforge-ph` first); this supersedes the earlier ordering. Owner decisions still pending confirmation: pricing (₱449 for 30 days and ₱2,499 for the 270-day Bar Season Pass — matches `src/lib/billing/plans.ts`, `pro_monthly` 30 days and `pro_bar_season` 270 days), real keys, licensed QuAMTO copy, support email, counsel sign-off on `/privacy` and `/terms`, and the Play content rating.
 
-**Step 1 — Set production environment variables** in `.env.local` / Vercel:
-
-```
-NEXT_PUBLIC_SITE_URL=https://<your-production-domain>
-NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
-SUPABASE_SERVICE_ROLE_KEY=<server-only service role key>
-NEXT_PUBLIC_AUTH_GOOGLE=true|false
-GEMINI_API_KEY=<server-only Gemini API key>
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_EMBEDDING_MODEL=gemini-embedding-001
-PAYMONGO_SECRET_KEY=<sk_live_...>
-PAYMONGO_WEBHOOK_SECRET=<webhook secret from PayMongo>
-ANDROID_TWA_PACKAGE=<Play package id>                  # alias: ANDROID_TWA_PACKAGE_NAME
-ANDROID_TWA_SHA256=<Play App Signing SHA-256 fingerprint(s), comma-separated>  # alias: ANDROID_TWA_SHA256_FINGERPRINTS
-NEXT_PUBLIC_APP_CHANNEL=web|play_twa                    # optional; play_twa forces Play Store billing channel
-NEXT_PUBLIC_SUPPORT_EMAIL=<reachable support email>
-```
-
-**Step 2 — Provision Supabase**: apply `supabase/migrations/002_production_schema.sql` (leave `001` untouched; `002` is additive/re-runnable-in-effect), then verify Auth redirect URLs (`/auth/callback`) and email templates in the Supabase dashboard.
-
-**Step 3 — Seed the official corpus**: run `scripts/seed-bar-corpus.ts` (with the Supabase service role and Gemini embedding key configured) to seed the **588 SC Bar questions (2022–2026)** into `bar_questions` for vector search. The disk corpus remains the source of truth.
-
-**Step 4 — Configure live PayMongo**: install the `sk_live_` secret key and register the webhook endpoint `/api/billing/paymongo/webhook`; copy the returned webhook secret into `PAYMONGO_WEBHOOK_SECRET`. Verify livemode matching by confirming a live event is applied and a test event is ignored.
-
-**Step 5 — Deploy and package**: deploy to Vercel, verify `/.well-known/assetlinks.json` and `/manifest.webmanifest` resolve on the production domain with the configured TWA values, then wrap for Google Play via Bubblewrap/TWA and upload the Android App Bundle.
-
-## 7. Launch & Google Play TWA Hardening Pass Runbook
-
-### 7.1 Preflight before deploy
-
-Run from the project root with production env loaded (or populate `.env.local` / Vercel env):
+**Step 1 — Environment variables**
 
 ```bash
-npm run preflight
+cp .env.example .env.local
 ```
 
-Interpretation (exit 0 means the script ran; examine every line, do not rely on exit code alone):
-
-- `[MISSING]` — required value absent; `GO-LIVE READY: NO (N missing items)`. Fix all missing items before launch.
-- `[WARN]` — non-blocking issue (e.g. default model in use, `sk_test_` PayMongo key still configured, invalid SHA-256/email/https URL, or `< 588` `bar_questions` seeded).
-- `[SKIPPED]` — live Supabase DB probe skipped because Supabase env is absent (demo mode) or `pg_class` is not exposed over PostgREST.
-- `[PASS]` — configured/accessible. Confirm `GO-LIVE READY: YES` (with zero missing items) before enabling live billing.
-- The script never prints secret values; it only reports configured/missing status.
-
-### 7.2 Vercel environment variable checklist
-
-Set in Vercel Project Settings → Environment Variables (Production), then redeploy:
+Then fill in the real values in `.env.local`. Never commit `.env.local`. In Vercel, add the same variables under Project Settings > Environment Variables (Production).
 
 ```
 NEXT_PUBLIC_SITE_URL=https://<domain>
@@ -200,20 +161,59 @@ ANDROID_TWA_PACKAGE=<Play package id>                         # alias: ANDROID_T
 ANDROID_TWA_SHA256=<comma-separated SHA-256 fingerprints>     # alias: ANDROID_TWA_SHA256_FINGERPRINTS
 NEXT_PUBLIC_APP_CHANNEL=web|play_twa                          # optional; default web
 NEXT_PUBLIC_SUPPORT_EMAIL=<reachable support email>
+NEXT_PUBLIC_LEGAL_REVIEWED=false                              # true only after written counsel sign-off
+NEXT_PUBLIC_SENSITIVE_QUESTIONS=note                          # default; or "hide"
+ALLOW_UNLICENSED_QUAMTO=                                      # "true" only for local testing
 ```
 
-### 7.3 Post-deploy verification commands
+New settings (added in Cycle 7 by Worker 7B):
+
+- `NEXT_PUBLIC_SUPPORT_EMAIL`: shown on `/privacy`, `/terms` and Settings; `npm run preflight` reports it `MISSING` when unset.
+- `NEXT_PUBLIC_LEGAL_REVIEWED`: set `"true"` only after counsel signs off. Until then `/privacy` and `/terms` show “This page is a draft and is being reviewed before launch.”
+- `NEXT_PUBLIC_SENSITIVE_QUESTIONS`: `"note"` (default) shows a content note on `sc-2024-criminal-20`; `"hide"` removes it from lists, picks, direct links and the API.
+- `ALLOW_UNLICENSED_QUAMTO`: `"true"` only for local testing. QuAMTO import and seeding are refused unless `data/bar-corpus/quamto/LICENSE.json` exists (template: `LICENSE.example.json`).
+
+**Step 2 — Supabase schema and seed**
+
+In the Supabase SQL editor:
+
+1. On a fresh project, run `supabase/migrations/001_initial_schema.sql` (`001` is left untouched; `002` applies cleanly after it).
+2. Run `supabase/migrations/002_production_schema.sql`.
+3. Add the Auth redirect URL `https://<domain>/auth/callback` (Supabase Auth URL configuration) and verify email templates.
+
+Then seed the 588 SC Bar questions (2022–2026) with the script's seed command (requires `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` in `.env.local`):
 
 ```bash
-curl -sS https://<domain>/.well-known/assetlinks.json
-curl -sS https://<domain>/api/health
+npx tsx scripts/seed-bar-corpus.ts --embed
 ```
 
-- `assetlinks.json` must return a JSON array with `relation: ["delegate_permission/common.handle_all_urls"]`, `target.namespace: "android_app"`, the expected `package_name`, and the Play App Signing SHA-256 fingerprint(s). An empty `[]` means `ANDROID_TWA_PACKAGE`/`ANDROID_TWA_SHA256` (or aliases) are not set on the deployment.
-- `/api/health` must return HTTP 200 JSON with `ok: true`, `mode: "live"` (when Supabase is configured), all four `checks.env` entries `configured`, and must never include secret values.
-- Also confirm `https://<domain>/robots.txt`, `https://<domain>/sitemap.xml`, and `https://<domain>/manifest.webmanifest` resolve (manifest must include `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and reachable `/icons/*` paths).
+**Step 3 — Preflight**
 
-### 7.4 Bubblewrap CLI / Play Store release checklist
+```bash
+npm run preflight
+```
+
+The script never prints secret values. Fix every `[MISSING]` item (including `NEXT_PUBLIC_SUPPORT_EMAIL` when unset) and confirm `GO-LIVE READY: YES` with zero missing items before enabling live billing.
+
+**Step 4 — Deploy and smoke checks**
+
+Deploy to Vercel, then check:
+
+```bash
+curl -sS https://<domain>/api/health
+curl -sS https://<domain>/.well-known/assetlinks.json
+curl -sS https://<domain>/robots.txt
+curl -sS https://<domain>/sitemap.xml
+curl -sS https://<domain>/manifest.webmanifest
+```
+
+- `/api/health` must return HTTP 200 JSON with `ok: true`, `mode: "live"`, all four checks configured, and no secrets.
+- `assetlinks.json` must return a JSON array with `relation: ["delegate_permission/common.handle_all_urls"]`, `target.namespace: "android_app"`, the expected `package_name`, and the Play App Signing SHA-256 fingerprint(s). Empty `[]` means `ANDROID_TWA_PACKAGE`/`ANDROID_TWA_SHA256` (or aliases) are not set on the deployment.
+- `/robots.txt` must disallow `/api/`, `/auth/`, `/settings`, `/exam/`, `/review/`, `/sprint/` and reference `/sitemap.xml`.
+- `/sitemap.xml` must return the sitemap XML.
+- `/manifest.webmanifest` must include `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and reachable `/icons/*` paths.
+
+**Step 5 — Bubblewrap CLI / TWA and Play Console** (existing checklist kept)
 
 1. Install Bubblewrap CLI: `npm i -g @bubblewrap/cli`.
 2. Capture the **Play App Signing SHA-256 certificate fingerprint** from Google Play Console (Setup → App integrity → App signing key certificate). Put it in `ANDROID_TWA_SHA256` on Vercel (comma-separate if multiple), and add it to the Bubblewrap project when prompted.
@@ -238,14 +238,32 @@ curl -sS https://<domain>/api/health
 
    This emits `app-release-bundle.aab` (plus `assetlinks.json` for verification). Upload the `.aab` to Google Play Console.
 
-### 7.5 Google Play Console declarations
+Play Console declarations:
 
 - **Data Safety form**: declare account creation/login, user content (essays, drafts, highlights), app activity/product interactions, and purchase history per the actual Supabase/PayMongo/Gemini data flows; mark data encrypted in transit; provide the privacy policy URL `https://<domain>/privacy`.
-- **Account Deletion URL**: Google Play requires a web-accessible account deletion path. Provide **`https://<domain>/settings`** (in-app Delete account flow with `DELETE` confirmation; also referenced from **`https://<domain>/privacy`** as the account deletion/privacy URL).
+- **Account Deletion URL**: provide **`https://<domain>/settings`** (in-app Delete account flow with `DELETE` confirmation; also referenced from `https://<domain>/privacy`).
 - **Billing**: because the TWA suppresses PayMongo checkout inside the installed Play Store app (`play_twa` channel), confirm whether any Play-managed digital goods are offered before declaring in-app purchases; the Digital Goods API seam in `src/lib/platform/runtime.ts` is ready for a future Play Billing integration.
 - **App content**: confirm target audience, ads declaration (none), and that official questions are labelled as unofficial/AI study material.
 
-## 8. Cycle 4/5 (Opus 5.5 High lead)
+## 8. Counsel review required before production
+
+For the owner's lawyer to review before launch. This is a checklist, not legal advice or a legal conclusion.
+
+- [ ] **Privacy page (`/privacy`)**: what data is collected; processors (Supabase, Google Gemini, PayMongo, hosting); cross-border transfer of data outside the Philippines; retention and deletion; the Data Privacy Act of 2012 (RA 10173) and NPC registration questions.
+- [ ] **Terms (`/terms`)**: limitations and payments; one-time passes with no auto-renewal; the refund policy (none written yet); the operator's legal name and address (missing); age eligibility (18+ or enrolled in law school); the AI disclaimer; use of SC Bar questions and QuAMTO material.
+- [ ] **Play Store Data safety form** and the **account deletion URL**.
+- [ ] Record the sign-off as: **set `NEXT_PUBLIC_LEGAL_REVIEWED=true` after written sign-off**.
+
+## 9. Content rating (Play Console IARC)
+
+`sc-2024-criminal-20` describes the sexual abuse of a minor. The owner chooses between:
+
+- (a) keeping it with the content note (`NEXT_PUBLIC_SENSITIVE_QUESTIONS=note`, the default) and answering the Play Console IARC questionnaire truthfully about such text content, or
+- (b) setting `NEXT_PUBLIC_SENSITIVE_QUESTIONS=hide` for the Play build.
+
+The rating outcome is decided by IARC, not by us.
+
+## 10. Cycle 4/5 (Opus 5.5 High lead)
 
 Commit `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`) on `ship/production-release`. Lead: Opus 5.5 High; workers: DeepSeek V4.1 Flash 1214 High via OpenCode.
 
@@ -274,7 +292,7 @@ Commit `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`
 
 1. **Signed-out draft adopted by the next account**: a draft written while signed out is kept on the device and picked up by the next account that signs in. In live mode this is only reachable after a sign-in expires mid-essay.
 
-## 9. Cycle 6 (Opus 5.5 High lead)
+## 11. Cycle 6 (Opus 5.5 High lead)
 
 Commit `fix: atomic booklet draft saves with per-question revisions` on `ship/production-release`. Lead: Opus 5.5 High; workers: DeepSeek V4.1 Flash 1214 High via OpenCode.
 
