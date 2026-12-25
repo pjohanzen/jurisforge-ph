@@ -251,6 +251,26 @@ function checkSupportAndLegalEnv(): void {
       "PENDING (counsel review of /privacy and /terms)"
     );
   }
+
+  if (readEnv("NEXT_PUBLIC_OPERATOR_LEGAL_NAME")) {
+    record("PASS", "NEXT_PUBLIC_OPERATOR_LEGAL_NAME", "CONFIGURED");
+  } else {
+    record(
+      "PENDING",
+      "NEXT_PUBLIC_OPERATOR_LEGAL_NAME",
+      "PENDING (operator legal name for /terms)"
+    );
+  }
+
+  if (readEnv("NEXT_PUBLIC_OPERATOR_ADDRESS")) {
+    record("PASS", "NEXT_PUBLIC_OPERATOR_ADDRESS", "CONFIGURED");
+  } else {
+    record(
+      "PENDING",
+      "NEXT_PUBLIC_OPERATOR_ADDRESS",
+      "PENDING (registered Philippine address for /terms)"
+    );
+  }
 }
 
 function checkQuamtoLicence(rootDir: string): void {

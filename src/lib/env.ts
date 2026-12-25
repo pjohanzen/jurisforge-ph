@@ -67,6 +67,23 @@ export function getSiteUrl(): string {
   return raw.replace(/\/+$/, "");
 }
 
+export const OPERATOR_LEGAL_NAME_FALLBACK =
+  "[Operator legal name to be added before launch]";
+export const OPERATOR_ADDRESS_FALLBACK =
+  "[Registered Philippine address to be added before launch]";
+
+/** Trimmed public operator legal name, or null when unset or blank. */
+export function getOperatorLegalName(): string | null {
+  const raw = process.env.NEXT_PUBLIC_OPERATOR_LEGAL_NAME?.trim();
+  return raw || null;
+}
+
+/** Trimmed public operator notice address, or null when unset or blank. */
+export function getOperatorAddress(): string | null {
+  const raw = process.env.NEXT_PUBLIC_OPERATOR_ADDRESS?.trim();
+  return raw || null;
+}
+
 /** True only after counsel has reviewed /privacy and /terms. */
 export function isLegalReviewed(): boolean {
   return process.env.NEXT_PUBLIC_LEGAL_REVIEWED?.trim() === "true";

@@ -1,8 +1,13 @@
 // Draft for review by counsel before launch.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LegalPage, SupportContact } from "@/components/legal/LegalPage";
-import { PLAN_LIMITS } from "@/lib/billing/plans";
+import {
+  LegalPage,
+  OperatorAddress,
+  OperatorLegalName,
+  SupportContact,
+} from "@/components/legal/LegalPage";
+import { PLAN_LIMITS, PLAN_OFFERS, formatPeso } from "@/lib/billing/plans";
 
 export const metadata: Metadata = {
   title: "Terms of service",
@@ -14,7 +19,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of service"
-      updated="December 24, 2026"
+      updated="December 25, 2026"
       intro="By using JurisForge PH you agree to these terms."
     >
       <section>
@@ -68,7 +73,7 @@ export default function TermsPage() {
       </section>
 
       <section>
-        <h2>Limits and payments</h2>
+        <h2>Billing, Season Pass and refund policy</h2>
         <ul>
           <li>
             Free accounts can use {free.daily.grade} graded essays, {free.daily.question} generated
@@ -76,13 +81,36 @@ export default function TermsPage() {
             {pro.daily.grade}, {pro.daily.question} and {pro.daily.study_pack}. Limits reset at
             midnight Philippine time and may change with notice in the app.
           </li>
+          {PLAN_OFFERS.map((offer) => (
+            <li key={offer.key}>
+              <strong>{offer.name}</strong> costs {formatPeso(offer.priceCentavos)} and adds{" "}
+              {offer.accessDays} days of Pro access.
+            </li>
+          ))}
           <li>
-            Pro is a one-time payment for a fixed number of days, processed by PayMongo. It does not
-            renew automatically.
+            Each pass is a one-time, non-recurring payment processed by PayMongo. There is no
+            automatic renewal, and we never charge your card or e-wallet again without a new
+            purchase.
           </li>
           <li>
-            If you were charged but Pro did not turn on, or you were charged by mistake, write to{" "}
-            <SupportContact />. Nothing here limits your rights under Philippine consumer law.
+            Pro limits activate once PayMongo confirms the payment through its webhook. Buying
+            another pass extends the Pro days you already have.
+          </li>
+        </ul>
+        <h3 className="mt-6 text-[15px] font-semibold text-ink">Refund policy</h3>
+        <ul>
+          <li>
+            Duplicate charges, or payments where Pro access failed to activate, are eligible for a
+            full refund or activation. Write to <SupportContact />.
+          </li>
+          <li>
+            For an unused pass or a technical non-delivery, you may request a refund from{" "}
+            <SupportContact /> within 7 calendar days of purchase.
+          </li>
+          <li>
+            Exact refund eligibility and exceptions remain subject to counsel review before launch.
+            Nothing in this policy limits any non-waivable rights under the Consumer Act of the
+            Philippines and applicable Philippine consumer law.
           </li>
         </ul>
       </section>
@@ -93,6 +121,14 @@ export default function TermsPage() {
           We work to keep the service running and your work safe, but we cannot promise it will never
           be interrupted or free of errors. To the extent the law allows, we are not liable for exam
           results or for losses from relying on study material without checking it.
+        </p>
+      </section>
+
+      <section>
+        <h2>Operator identity and notice address</h2>
+        <p>
+          JurisForge PH is operated by <OperatorLegalName />. Legal notices and formal correspondence
+          may be sent to <OperatorAddress /> or by email to <SupportContact />.
         </p>
       </section>
 

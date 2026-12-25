@@ -1,5 +1,11 @@
 import { PageShell } from "@/components/ui/PageShell";
-import { isLegalReviewed } from "@/lib/env";
+import {
+  OPERATOR_ADDRESS_FALLBACK,
+  OPERATOR_LEGAL_NAME_FALLBACK,
+  getOperatorAddress,
+  getOperatorLegalName,
+  isLegalReviewed,
+} from "@/lib/env";
 import { getSupportEmail, SUPPORT_EMAIL_FALLBACK } from "@/lib/support";
 
 export function LegalPage({
@@ -35,4 +41,12 @@ export function SupportContact() {
   ) : (
     <span>{SUPPORT_EMAIL_FALLBACK}</span>
   );
+}
+
+export function OperatorLegalName() {
+  return <span>{getOperatorLegalName() ?? OPERATOR_LEGAL_NAME_FALLBACK}</span>;
+}
+
+export function OperatorAddress() {
+  return <span>{getOperatorAddress() ?? OPERATOR_ADDRESS_FALLBACK}</span>;
 }
