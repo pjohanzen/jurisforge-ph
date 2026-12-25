@@ -1,257 +1,362 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { getFallbackEvaluation } from "@/lib/exam-utils";
-import {
-  getQuestion,
-  sampleQuestions,
-  spjiBarSubjects,
-} from "@/lib/syllabus/ph-subjects";
+import { api } from "@/lib/api/client";
+import type {
+  LibraryResponse,
+  MeResponse,
+  UpdateProfileRequest,
+} from "@/lib/contracts/api";
+import { buildSampleAttempts } from "@/lib/sample-data";
+import { sampleQuestions, spjiBarSubjects } from "@/lib/syllabus/ph-subjects";
 import type {
   AlacEvaluation,
+  DailyGoal,
   ExamAttempt,
   ExamMode,
   ExamQuestion,
   ExamSprintSession,
   SpjiSubjectId,
+  StudentRole,
+  StudyPack,
+  StudyPackProgress,
   StudyProfile,
-} from "@/types/exam";
+  YearLevel,
+} from "@/lib/types/domain";
 
-const DEFAULT_PROFILE: StudyProfile = {
-  name: "Patrick",
+export const STUDY_STORAGE_PREFIX = "jurisforge-study-v4:";
+export const LEGACY_V3_STORAGE_KEY = "jurisforge-study-store-v3";
+
+export const DEFAULT_PROFILE: StudyProfile = {
+  name: "",
+  role: "bar_reviewee",
+  yearLevel: null,
+  targetBarYear: null,
   defaultMode: "SC_BAR",
   timerMinutes: 12,
   targetScore: 8.5,
   dailyGoal: 3,
-  streakDays: 7,
+  showCompanion: true,
+  onboardingCompleted: false,
+  planTier: "free",
+  planExpiresAt: null,
 };
 
-function buildSeedAttempts(): ExamAttempt[] {
-  const now = Date.now();
-  const day = 86_400_000;
+export function getStudyStorageKey(userId: string | null): string {
+  return `${STUDY_STORAGE_PREFIX}${userId ?? "local"}`;
+}
 
-  const q1 = getQuestion("civil-001");
-  const a1 =
-    "No, Ben cannot compel physical delivery of the sedan from Ana because Cara bought and received the car in good faith. Under Article 1159 and Article 1475 of the Civil Code, a sale is perfected by consent even without notarization. However, since Ben paid in full and Ana failed to deliver on 10 January, Ben may pursue rescission and damages.";
-  const eval1: AlacEvaluation = {
-    total_score: 7.4,
-    categorical_answer: {
-      score: 2,
-      status: "PASS",
-      feedback:
-        "Strong categorical opening that directly answers the call of the question.",
-    },
-    legal_basis: {
-      score: 2.2,
-      status: "NEEDS_WORK",
-      cited_correctly: ["Civil Code Art. 1159", "Civil Code Art. 1475"],
-      missing_or_inaccurate: ["Civil Code Art. 1544 (Double Sale of Movables)"],
-      feedback:
-        "Good foundation on perfection of sale; anchor the priority rule explicitly on Article 1544.",
-    },
-    application: {
-      score: 2.4,
-      status: "NEEDS_WORK",
-      spotted_facts: [
-        "Ben paid in full",
-        "Cara bought and received the same car in good faith",
-      ],
-      missed_material_facts: ["Ana claims notarization was required"],
-      feedback:
-        "Refute Ana's notarization defense explicitly before concluding on Ben's remedy.",
-    },
-    conclusion: {
-      score: 0.8,
-      status: "PASS",
-      feedback: "Clear closing remedy, though citing Art. 1191 sharpens precision.",
-    },
-    bar_examiner_overall_note:
-      "Solid Bar structure. Adding Article 1544 and directly disposing of Ana's notarization defense elevates this into a 9/10 answer.",
-    improved_version_preserving_voice: q1.suggestedAnswer,
+interface PersistedStudySlice {
+  profile: StudyProfile;
+  attempts: ExamAttempt[];
+  customQuestions: ExamQuestion[];
+  sprints: ExamSprintSession[];
+  packs: StudyPack[];
+  flaggedQuestionIds: string[];
+}
+
+function createEmptySlice(): PersistedStudySlice {
+  return {
+    profile: { ...DEFAULT_PROFILE },
+    attempts: [],
+    customQuestions: [],
+    sprints: [],
+    packs: [],
+    flaggedQuestionIds: [],
   };
+}
 
-  const q2 = getQuestion("criminal-001");
-  const a2 =
-    "No. Victor cannot invoke complete self-defense for the second shot. Under Article 11(1) of the Revised Penal Code, self-defense requires unlawful aggression, reasonable necessity of the means employed, and lack of sufficient provocation. Although Ramon entered with a knife and threatened Victor's daughter, Ramon dropped the knife and surrendered after the first shot hit Ramon's leg. Thus, unlawful aggression had already ceased when Victor fired the second shot that caused death.";
-  const eval2: AlacEvaluation = {
-    total_score: 8.6,
-    categorical_answer: {
-      score: 2,
-      status: "PASS",
-      feedback: "Crisp, unmistakable negative ruling up front.",
-    },
-    legal_basis: {
-      score: 2.7,
-      status: "PASS",
-      cited_correctly: ["Revised Penal Code Art. 11(1)"],
-      missing_or_inaccurate: [],
-      feedback: "Accurate statement of the three elements of self-defense.",
-    },
-    application: {
-      score: 3.0,
-      status: "PASS",
-      spotted_facts: [
-        "Ramon entered with a knife",
-        "Ramon threatened Victor's daughter",
-        "first shot hit Ramon's leg",
-        "Ramon dropped the knife and surrendered",
-        "second shot caused death",
-      ],
-      missed_material_facts: [],
-      feedback:
-        "All five material facts were cleanly integrated into the cessation-of-aggression analysis.",
-    },
-    conclusion: {
-      score: 0.9,
-      status: "PASS",
-      feedback: "Coherent conclusion aligned with the opening.",
-    },
-    bar_examiner_overall_note:
-      "High-scoring Bar answer. Briefly noting incomplete self-defense as a privileged mitigating circumstance (Art. 69) completes the analysis.",
-    improved_version_preserving_voice: q2.suggestedAnswer,
+function getSafeStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeProfile(raw: unknown): StudyProfile {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_PROFILE };
+  const input = raw as Record<string, unknown>;
+  const name =
+    typeof input.name === "string" ? input.name.slice(0, 60) : DEFAULT_PROFILE.name;
+  const role: StudentRole =
+    input.role === "law_student" || input.role === "bar_reviewee"
+      ? input.role
+      : DEFAULT_PROFILE.role;
+  const yearLevel: YearLevel | null =
+    input.yearLevel === "1L" ||
+    input.yearLevel === "2L" ||
+    input.yearLevel === "3L" ||
+    input.yearLevel === "4L"
+      ? input.yearLevel
+      : null;
+  const targetBarYear =
+    typeof input.targetBarYear === "number" &&
+    Number.isInteger(input.targetBarYear) &&
+    input.targetBarYear >= 2024 &&
+    input.targetBarYear <= 2100
+      ? input.targetBarYear
+      : null;
+  const defaultMode: ExamMode =
+    input.defaultMode === "LAW_SCHOOL" || input.defaultMode === "SC_BAR"
+      ? input.defaultMode
+      : DEFAULT_PROFILE.defaultMode;
+  const timerMinutes =
+    input.timerMinutes === 8 ||
+    input.timerMinutes === 12 ||
+    input.timerMinutes === 15
+      ? input.timerMinutes
+      : DEFAULT_PROFILE.timerMinutes;
+  const targetScore =
+    typeof input.targetScore === "number" &&
+    Number.isFinite(input.targetScore) &&
+    input.targetScore >= 1 &&
+    input.targetScore <= 10
+      ? input.targetScore
+      : DEFAULT_PROFILE.targetScore;
+  const dailyGoal: DailyGoal =
+    input.dailyGoal === 1 || input.dailyGoal === 3 || input.dailyGoal === 5
+      ? input.dailyGoal
+      : DEFAULT_PROFILE.dailyGoal;
+  const showCompanion =
+    typeof input.showCompanion === "boolean"
+      ? input.showCompanion
+      : DEFAULT_PROFILE.showCompanion;
+  const onboardingCompleted =
+    typeof input.onboardingCompleted === "boolean"
+      ? input.onboardingCompleted
+      : DEFAULT_PROFILE.onboardingCompleted;
+  const planTier =
+    input.planTier === "pro" || input.planTier === "free"
+      ? input.planTier
+      : DEFAULT_PROFILE.planTier;
+  const planExpiresAt =
+    typeof input.planExpiresAt === "string" ? input.planExpiresAt : null;
+
+  return {
+    name,
+    role,
+    yearLevel,
+    targetBarYear,
+    defaultMode,
+    timerMinutes,
+    targetScore,
+    dailyGoal,
+    showCompanion,
+    onboardingCompleted,
+    planTier,
+    planExpiresAt,
   };
+}
 
-  const q3 = getQuestion("political-001");
-  const a3 =
-    "No. The denial is unconstitutional because Article III, Section 4 of the 1987 Constitution protects freedom of speech and peaceful assembly. The Mayor denied Liza's peaceful rally solely because it criticized officials.";
-  const eval3: AlacEvaluation = {
-    total_score: 6.4,
-    categorical_answer: {
-      score: 1.8,
-      status: "PASS",
-      feedback: "Clear opening stance on unconstitutionality.",
-    },
-    legal_basis: {
-      score: 2.0,
-      status: "NEEDS_WORK",
-      cited_correctly: ["1987 Constitution Art. III, Sec. 4"],
-      missing_or_inaccurate: [
-        "Content-based prior restraint & strict scrutiny standard",
-      ],
-      feedback:
-        "State the distinction between content-based prior restraint and content-neutral time, place, and manner rules.",
-    },
-    application: {
-      score: 1.9,
-      status: "NEEDS_WORK",
-      spotted_facts: [
-        "rally is peaceful",
-        "denial was based only on criticism of officials",
-      ],
-      missed_material_facts: [
-        "permit required 30 days in advance",
-        "Mayor may deny messages embarrassing the city",
-      ],
-      feedback:
-        "Address both the overbroad 30-day advance permit rule and the Mayor's unbridled discretion.",
-    },
-    conclusion: {
-      score: 0.7,
-      status: "NEEDS_WORK",
-      feedback:
-        "Add a crisp closing sentence tying back to both parts of the call.",
-    },
-    bar_examiner_overall_note:
-      "Good constitutional instinct. Distinguish content-based vs. content-neutral regulations to unlock top marks.",
-    improved_version_preserving_voice: q3.suggestedAnswer,
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** Older builds could save an API error body as a grade. Such an attempt keeps its essay, ungraded. */
+function isEvaluation(value: unknown): value is AlacEvaluation {
+  if (!isRecord(value) || typeof value.total_score !== "number") return false;
+  const { legal_basis: law, application } = value;
+  return (
+    [value.categorical_answer, law, application, value.conclusion].every(
+      (pillar) => isRecord(pillar) && typeof pillar.score === "number"
+    ) &&
+    isRecord(law) &&
+    Array.isArray(law.cited_correctly) &&
+    Array.isArray(law.missing_or_inaccurate) &&
+    isRecord(application) &&
+    Array.isArray(application.spotted_facts) &&
+    Array.isArray(application.missed_material_facts)
+  );
+}
+
+function sanitizeAttempts(raw: unknown): ExamAttempt[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (a) => isRecord(a) && typeof a.id === "string" && typeof a.questionId === "string"
+    )
+    .map((a) => ({
+      ...a,
+      answer: typeof a.answer === "string" ? a.answer : "",
+      scratchpad: typeof a.scratchpad === "string" ? a.scratchpad : "",
+      highlights: Array.isArray(a.highlights) ? a.highlights : [],
+      evaluation: isEvaluation(a.evaluation) ? a.evaluation : undefined,
+    }));
+}
+
+function withId<T extends { id: string }>(raw: unknown): T[] {
+  return Array.isArray(raw)
+    ? raw.filter((item) => isRecord(item) && typeof item.id === "string")
+    : [];
+}
+
+function parseSlice(raw: string): PersistedStudySlice | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const obj = parsed as Record<string, unknown>;
+    const source =
+      obj.state && typeof obj.state === "object"
+        ? (obj.state as Record<string, unknown>)
+        : obj;
+
+    return {
+      profile: sanitizeProfile(source.profile),
+      attempts: sanitizeAttempts(source.attempts),
+      customQuestions: withId<ExamQuestion>(source.customQuestions),
+      sprints: withId<ExamSprintSession>(source.sprints).filter(
+        (s) => Array.isArray(s.questionIds) && isRecord(s.drafts)
+      ),
+      packs: withId<StudyPack>(source.packs),
+      flaggedQuestionIds: Array.isArray(source.flaggedQuestionIds)
+        ? source.flaggedQuestionIds.filter(
+            (id): id is string => typeof id === "string"
+          )
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSliceToStorage(
+  userId: string | null,
+  slice: PersistedStudySlice
+): boolean {
+  const storage = getSafeStorage();
+  if (!storage) return false;
+  try {
+    storage.setItem(getStudyStorageKey(userId), JSON.stringify(slice));
+    return true;
+  } catch {
+    // QuotaExceededError or disabled storage: never throw.
+    return false;
+  }
+}
+
+/**
+ * Removes an account's cached study record from this browser. The account
+ * restores it on the next sign-in, and unfinished drafts are left alone.
+ */
+function removeCachedAccountStudyRecord(userId: string | null): void {
+  if (userId === null) return;
+  const storage = getSafeStorage();
+  if (!storage) return;
+  try {
+    storage.removeItem(getStudyStorageKey(userId));
+  } catch {
+    // Storage can be blocked; sign-out still proceeds.
+  }
+}
+
+function migrateV3ToLocalIfNeeded(storage: Storage): void {
+  const localKey = getStudyStorageKey(null);
+  try {
+    if (storage.getItem(localKey) !== null) return;
+    const legacyRaw = storage.getItem(LEGACY_V3_STORAGE_KEY);
+    if (!legacyRaw) return;
+
+    const parsed = parseSlice(legacyRaw);
+    if (!parsed) {
+      storage.removeItem(LEGACY_V3_STORAGE_KEY);
+      return;
+    }
+
+    const originalAttempts = parsed.attempts;
+    const filteredAttempts = originalAttempts.filter(
+      (a) => typeof a?.id === "string" && !a.id.startsWith("demo-")
+    );
+    const hadOnlyDemoAttempts =
+      originalAttempts.length > 0 && filteredAttempts.length === 0;
+
+    const migratedProfile: StudyProfile = {
+      ...parsed.profile,
+      // Clear the old hardcoded "Patrick" default when there were only demo attempts.
+      name:
+        parsed.profile.name === "Patrick" && hadOnlyDemoAttempts
+          ? ""
+          : parsed.profile.name,
+    };
+
+    const migrated: PersistedStudySlice = {
+      ...parsed,
+      profile: migratedProfile,
+      attempts: filteredAttempts,
+    };
+
+    if (writeSliceToStorage(null, migrated)) {
+      storage.removeItem(LEGACY_V3_STORAGE_KEY);
+    }
+  } catch {
+    // Never throw on storage access/migration errors.
+  }
+}
+
+function readSliceFromStorage(userId: string | null): PersistedStudySlice {
+  const storage = getSafeStorage();
+  if (!storage) return createEmptySlice();
+
+  if (userId === null) {
+    migrateV3ToLocalIfNeeded(storage);
+  }
+
+  try {
+    const raw = storage.getItem(getStudyStorageKey(userId));
+    if (!raw) return createEmptySlice();
+    return parseSlice(raw) ?? createEmptySlice();
+  } catch {
+    return createEmptySlice();
+  }
+}
+
+function pickPersistedSlice(state: StudyState): PersistedStudySlice {
+  return {
+    profile: state.profile,
+    attempts: state.attempts,
+    customQuestions: state.customQuestions,
+    sprints: state.sprints,
+    packs: state.packs,
+    flaggedQuestionIds: state.flaggedQuestionIds,
   };
+}
 
-  const q4 = getQuestion("remedial-001");
-  const a4 =
-    "Yes, the second complaint should be dismissed on the ground of res judicata under Rule 39, Section 47(b) of the Rules of Court. The first RTC judgment over Lot 5 between Dante and Rico already resolved the issue of forgery on the merits and became final and executory. Filing a new suit for reconveyance and quieting of title alleging the same forgery is barred.";
-  const eval4: AlacEvaluation = {
-    total_score: 8.1,
-    categorical_answer: {
-      score: 2,
-      status: "PASS",
-      feedback: "Direct affirmative answer right away.",
-    },
-    legal_basis: {
-      score: 2.5,
-      status: "PASS",
-      cited_correctly: ["Rules of Court Rule 39, Sec. 47(b)"],
-      missing_or_inaccurate: [],
-      feedback: "Accurate codal citation for bar by prior judgment.",
-    },
-    application: {
-      score: 2.8,
-      status: "PASS",
-      spotted_facts: [
-        "first suit sought annulment of deed of sale over Lot 5 based on forgery",
-        "RTC dismissed after full trial and judgment became final",
-        "second suit again alleges forgery under reconveyance and quieting of title",
-      ],
-      missed_material_facts: [
-        "second suit filed six months later between same parties over Lot 5",
-      ],
-      feedback:
-        "Good application; explicitly enumerate all four requisites of res judicata for full marks.",
-    },
-    conclusion: {
-      score: 0.8,
-      status: "PASS",
-      feedback: "Concise conclusion consistent with the opening.",
-    },
-    bar_examiner_overall_note:
-      "Strong Remedial Law discipline—and critical since Remedial & Ethics carries 25% of the Bar GWA.",
-    improved_version_preserving_voice: q4.suggestedAnswer,
-  };
+function extractApiProfilePatch(
+  patch: Partial<StudyProfile>
+): UpdateProfileRequest {
+  const body: UpdateProfileRequest = {};
+  if (patch.name !== undefined) body.name = patch.name;
+  if (patch.role !== undefined) body.role = patch.role;
+  if (patch.yearLevel !== undefined) body.yearLevel = patch.yearLevel;
+  if (patch.targetBarYear !== undefined)
+    body.targetBarYear = patch.targetBarYear;
+  if (patch.defaultMode !== undefined) body.defaultMode = patch.defaultMode;
+  if (
+    patch.timerMinutes === 8 ||
+    patch.timerMinutes === 12 ||
+    patch.timerMinutes === 15
+  ) {
+    body.timerMinutes = patch.timerMinutes;
+  }
+  if (patch.targetScore !== undefined) body.targetScore = patch.targetScore;
+  if (patch.dailyGoal !== undefined) body.dailyGoal = patch.dailyGoal;
+  if (patch.showCompanion !== undefined)
+    body.showCompanion = patch.showCompanion;
+  if (patch.onboardingCompleted !== undefined)
+    body.onboardingCompleted = patch.onboardingCompleted;
+  return body;
+}
 
-  return [
-    {
-      id: "demo-remedial-001",
-      questionId: "remedial-001",
-      answer: a4,
-      scratchpad:
-        "Rule 39 Sec 47(b) — bar by prior judgment; cannot vary form of action to evade res judicata.",
-      highlights: [],
-      timeSpentSeconds: 495,
-      evaluation: eval4,
-      bookmarked: true,
-      mode: "SC_BAR",
-      createdAt: new Date(now - 6 * 3_600_000).toISOString(),
-    },
-    {
-      id: "demo-civil-001",
-      questionId: "civil-001",
-      answer: a1,
-      scratchpad:
-        "Issues: Double sale of movable (Art 1544), notarization not required (Art 1475), rescission (Art 1191).",
-      highlights: [],
-      timeSpentSeconds: 518,
-      evaluation: eval1,
-      bookmarked: true,
-      mode: "SC_BAR",
-      createdAt: new Date(now - day).toISOString(),
-    },
-    {
-      id: "demo-criminal-001",
-      questionId: "criminal-001",
-      answer: a2,
-      scratchpad:
-        "RPC Art 11(1) — unlawful aggression ceased when Ramon dropped knife and raised hands.",
-      highlights: [],
-      timeSpentSeconds: 465,
-      evaluation: eval2,
-      bookmarked: false,
-      mode: "SC_BAR",
-      createdAt: new Date(now - 2 * day).toISOString(),
-    },
-    {
-      id: "demo-political-001",
-      questionId: "political-001",
-      answer: a3,
-      scratchpad:
-        "Art III Sec 4 — content-based prior restraint vs content-neutral TPM.",
-      highlights: [],
-      timeSpentSeconds: 590,
-      evaluation: eval3,
-      bookmarked: false,
-      mode: "LAW_SCHOOL",
-      createdAt: new Date(now - 3 * day).toISOString(),
-    },
-  ];
+export interface LiveSyncBridge {
+  enabled: boolean;
+  onError?: (message: string) => void;
+  onMeUpdated?: (me: MeResponse) => void;
+}
+
+let liveSyncBridge: LiveSyncBridge = { enabled: false };
+
+export function configureStudyLiveSync(bridge: LiveSyncBridge): void {
+  liveSyncBridge = bridge;
 }
 
 export interface AlacSummary {
@@ -297,6 +402,16 @@ export interface SpjiGwaReport {
   prioritySubject: SpjiGwaSubjectBreakdown;
 }
 
+function findQuestionInPools(
+  id: string,
+  extraQuestions: ExamQuestion[] = []
+): ExamQuestion | undefined {
+  return (
+    extraQuestions.find((q) => q.id === id) ??
+    sampleQuestions.find((q) => q.id === id)
+  );
+}
+
 export function computeSpjiGwa(
   attempts: ExamAttempt[],
   extraQuestions: ExamQuestion[] = []
@@ -305,8 +420,8 @@ export function computeSpjiGwa(
 
   const subjects: SpjiGwaSubjectBreakdown[] = spjiBarSubjects.map((meta) => {
     const matching = graded.filter((a) => {
-      const q = getQuestion(a.questionId, extraQuestions);
-      return q.spjiSubjectId === meta.id;
+      const q = findQuestionInPools(a.questionId, extraQuestions);
+      return q?.spjiSubjectId === meta.id;
     });
     const avgOutOfTen = matching.length
       ? matching.reduce((sum, a) => sum + a.evaluation!.total_score, 0) /
@@ -342,13 +457,11 @@ export function computeSpjiGwa(
     0
   );
 
-  // Normalize across covered weights so students immediately see realistic projected GWA
   const projectedGwa =
     coveredWeight > 0
       ? Number(((rawWeightedSum / coveredWeight) * 100).toFixed(1))
       : 0;
 
-  // Priority subject: highest weight unattempted, or lowest weighted performance
   const unattempted = subjects
     .filter((s) => s.averagePct === null)
     .sort((a, b) => b.weight - a.weight);
@@ -395,7 +508,7 @@ export function computeAlacSummary(attempts: ExamAttempt[]): AlacSummary {
       score: cat,
       max: 2,
       pct: Math.min(100, Math.round((cat / 2) * 100)),
-      color: "from-[#675ff0] to-[#877df7]",
+      color: "bg-accent-primary",
       advice:
         "Lead every essay with an unmistakable 'Yes.' or 'No.' directly answering the call.",
       recommendedQuestionId: "political-001",
@@ -407,7 +520,7 @@ export function computeAlacSummary(attempts: ExamAttempt[]): AlacSummary {
       score: leg,
       max: 3,
       pct: Math.min(100, Math.round((leg / 3) * 100)),
-      color: "from-[#4fa9e8] to-[#7ec7f5]",
+      color: "bg-accent-primary",
       advice:
         "Cite the controlling codal article or Supreme Court doctrine and state its exact requisites.",
       recommendedQuestionId: "commercial-001",
@@ -419,9 +532,9 @@ export function computeAlacSummary(attempts: ExamAttempt[]): AlacSummary {
       score: app,
       max: 4,
       pct: Math.min(100, Math.round((app / 4) * 100)),
-      color: "from-[#35b398] to-[#6cd6bd]",
+      color: "bg-accent-primary",
       advice:
-        "Map every material fact in the fact pattern directly to a legal element—leave no fact unused.",
+        "Map every material fact in the fact pattern directly to a legal element, leaving no fact unused.",
       recommendedQuestionId: "civil-001",
     },
     {
@@ -431,7 +544,7 @@ export function computeAlacSummary(attempts: ExamAttempt[]): AlacSummary {
       score: con,
       max: 1,
       pct: Math.min(100, Math.round((con / 1) * 100)),
-      color: "from-[#8f7be8] to-[#b5a3f8]",
+      color: "bg-accent-primary",
       advice:
         "Close in one crisp sentence stating the legal consequence or remedy consistent with your opening.",
       recommendedQuestionId: "labor-001",
@@ -453,266 +566,436 @@ export function computeAlacSummary(attempts: ExamAttempt[]): AlacSummary {
   };
 }
 
-interface StudyState {
+export interface StudyState {
+  activeUserId: string | null;
   profile: StudyProfile;
   attempts: ExamAttempt[];
   customQuestions: ExamQuestion[];
   sprints: ExamSprintSession[];
+  packs: StudyPack[];
   flaggedQuestionIds: string[];
   hasHydrated: boolean;
-  setHasHydrated: (value: boolean) => void;
+
   saveAttempt: (attempt: ExamAttempt) => void;
   updateAttempt: (id: string, patch: Partial<ExamAttempt>) => void;
   toggleBookmark: (id: string) => void;
   deleteAttempt: (id: string) => void;
   addCustomQuestion: (question: ExamQuestion) => void;
-  createSprintSession: (
-    kind: "SPRINT_3" | "MOCK_BAR_6",
-    mode?: ExamMode,
-    focusSubjectId?: SpjiSubjectId
-  ) => ExamSprintSession;
+  addSession: (session: ExamSprintSession) => void;
   updateSprintSession: (id: string, patch: Partial<ExamSprintSession>) => void;
-  toggleFlagQuestion: (questionId: string) => void;
+  savePack: (pack: StudyPack) => void;
+  updatePackProgress: (id: string, progress: StudyPackProgress) => void;
+  deletePack: (id: string) => void;
   updateProfile: (patch: Partial<StudyProfile>) => void;
-  resetDemoData: () => void;
+  applyServerProfile: (profile: StudyProfile) => void;
+  toggleFlagQuestion: (questionId: string) => void;
+  switchUser: (userId: string | null) => Promise<void>;
+  hydrateFromServer: (library: LibraryResponse) => void;
+  loadSampleData: () => void;
+  clearLocalData: () => void;
   getAttemptById: (id: string) => ExamAttempt | undefined;
-  resolveQuestion: (id: string) => ExamQuestion;
+  resolveQuestion: (id: string) => ExamQuestion | undefined;
 }
 
-export const useStudyStore = create<StudyState>()(
-  persist(
-    (set, get) => ({
-      profile: DEFAULT_PROFILE,
-      attempts: buildSeedAttempts(),
-      customQuestions: [],
-      sprints: [],
-      flaggedQuestionIds: [],
-      hasHydrated: false,
-      setHasHydrated: (value) => set({ hasHydrated: value }),
+export const useStudyStore = create<StudyState>()((set, get) => {
+  const persistCurrent = () => {
+    const state = get();
+    writeSliceToStorage(state.activeUserId, pickPersistedSlice(state));
+  };
 
-      saveAttempt: (attempt) =>
-        set((state) => {
-          const exists = state.attempts.some((a) => a.id === attempt.id);
-          const nextAttempts = exists
-            ? state.attempts.map((a) => (a.id === attempt.id ? attempt : a))
-            : [attempt, ...state.attempts];
-          return {
-            attempts: nextAttempts,
-            profile: {
-              ...state.profile,
-              streakDays: Math.max(state.profile.streakDays, 1),
-            },
-          };
-        }),
+  return {
+    activeUserId: null,
+    ...createEmptySlice(),
+    hasHydrated: false,
 
-      updateAttempt: (id, patch) =>
-        set((state) => ({
-          attempts: state.attempts.map((a) =>
-            a.id === id ? { ...a, ...patch } : a
-          ),
-        })),
+    saveAttempt: (attempt) => {
+      set((state) => {
+        const exists = state.attempts.some((a) => a.id === attempt.id);
+        const nextAttempts = exists
+          ? state.attempts.map((a) => (a.id === attempt.id ? attempt : a))
+          : [attempt, ...state.attempts];
+        return { attempts: nextAttempts };
+      });
+      persistCurrent();
+    },
 
-      toggleBookmark: (id) =>
-        set((state) => ({
-          attempts: state.attempts.map((a) =>
-            a.id === id ? { ...a, bookmarked: !a.bookmarked } : a
-          ),
-        })),
+    updateAttempt: (id, patch) => {
+      set((state) => ({
+        attempts: state.attempts.map((a) =>
+          a.id === id ? { ...a, ...patch } : a
+        ),
+      }));
+      persistCurrent();
+    },
 
-      deleteAttempt: (id) =>
-        set((state) => ({
-          attempts: state.attempts.filter((a) => a.id !== id),
-        })),
+    toggleBookmark: (id) => {
+      const snapshotUserId = get().activeUserId;
+      const target = get().attempts.find((a) => a.id === id);
+      if (!target) return;
+      const prevBookmarked = Boolean(target.bookmarked);
+      const nextBookmarked = !prevBookmarked;
 
-      addCustomQuestion: (question) =>
-        set((state) => ({
-          customQuestions: [
-            question,
-            ...state.customQuestions.filter((q) => q.id !== question.id),
-          ],
-        })),
+      set((state) => ({
+        attempts: state.attempts.map((a) =>
+          a.id === id ? { ...a, bookmarked: nextBookmarked } : a
+        ),
+      }));
+      persistCurrent();
 
-      createSprintSession: (kind, modeOverride, focusSubjectId) => {
-        const state = get();
-        const mode = modeOverride ?? state.profile.defaultMode;
-        const allQuestions = [...state.customQuestions, ...sampleQuestions];
-
-        let selected: ExamQuestion[] = [];
-        if (kind === "MOCK_BAR_6") {
-          // Exactly 1 question from each of the 6 official SPJI Bar subjects
-          selected = spjiBarSubjects.map((meta) => {
-            const pool = allQuestions.filter(
-              (q) => q.spjiSubjectId === meta.id
-            );
-            return pool[0] ?? getQuestion(meta.defaultQuestionId);
-          });
-        } else if (focusSubjectId) {
-          const primary = allQuestions.filter(
-            (q) => q.spjiSubjectId === focusSubjectId
-          );
-          const filler = allQuestions.filter(
-            (q) => q.spjiSubjectId !== focusSubjectId
-          );
-          selected = [...primary, ...filler].slice(0, 3);
-        } else {
-          // Balanced 3-question Bar Sprint prioritizing highest weights
-          const preferredIds = ["remedial-001", "civil-001", "commercial-001"];
-          selected = preferredIds.map((id) => getQuestion(id, state.customQuestions));
-        }
-
-        const totalTimeSeconds = selected.length * 720; // 12 min per Bar question
-        const id = `sprint-${Date.now()}`;
-        const drafts: ExamSprintSession["drafts"] = {};
-        selected.forEach((q) => {
-          drafts[q.id] = {
-            questionId: q.id,
-            answer: "",
-            scratchpad: "",
-            highlights: [],
-            flagged: false,
-          };
-        });
-
-        const session: ExamSprintSession = {
-          id,
-          title:
-            kind === "MOCK_BAR_6"
-              ? "6-Subject SPJI Mini Mock Bar"
-              : focusSubjectId
-              ? `${
-                  spjiBarSubjects.find((s) => s.id === focusSubjectId)
-                    ?.shortTitle ?? "Bar"
-                } 3-Question Sprint`
-              : "3-Question Bar Sprint",
-          kind,
-          mode,
-          questionIds: selected.map((q) => q.id),
-          totalTimeSeconds,
-          remainingSeconds: totalTimeSeconds,
-          drafts,
-          status: "IN_PROGRESS",
-          createdAt: new Date().toISOString(),
-        };
-
-        set((prev) => ({
-          sprints: [session, ...prev.sprints],
-        }));
-
-        return session;
-      },
-
-      updateSprintSession: (id, patch) =>
-        set((state) => {
-          const target = state.sprints.find((s) => s.id === id);
-          if (!target) return state;
-          const entries = Object.entries(patch) as [
-            keyof ExamSprintSession,
-            ExamSprintSession[keyof ExamSprintSession]
-          ][];
-          const changed = entries.some(([k, v]) => !Object.is(target[k], v));
-          if (!changed) return state;
-          return {
-            sprints: state.sprints.map((s) =>
-              s.id === id ? { ...s, ...patch } : s
+      if (liveSyncBridge.enabled) {
+        const bridge = liveSyncBridge;
+        void api.updateEssay(id, { bookmarked: nextBookmarked }).catch((err) => {
+          if (get().activeUserId !== snapshotUserId) return;
+          set((state) => ({
+            attempts: state.attempts.map((a) =>
+              a.id === id ? { ...a, bookmarked: prevBookmarked } : a
             ),
-          };
-        }),
+          }));
+          persistCurrent();
+          bridge.onError?.(
+            err instanceof Error
+              ? err.message
+              : "Could not save bookmark. Change reverted."
+          );
+        });
+      }
+    },
 
-      toggleFlagQuestion: (questionId) =>
-        set((state) => {
-          const current = Array.isArray(state.flaggedQuestionIds)
-            ? state.flaggedQuestionIds
-            : [];
-          const exists = current.includes(questionId);
-          return {
-            flaggedQuestionIds: exists
-              ? current.filter((id) => id !== questionId)
-              : [...current, questionId],
-          };
-        }),
+    deleteAttempt: (id) => {
+      const snapshotUserId = get().activeUserId;
+      const prevAttempts = get().attempts;
+      const targetIndex = prevAttempts.findIndex((a) => a.id === id);
+      if (targetIndex === -1) return;
+      const removed = prevAttempts[targetIndex];
 
-      updateProfile: (patch) =>
-        set((state) => ({
-          profile: { ...state.profile, ...patch },
-        })),
+      set((state) => ({
+        attempts: state.attempts.filter((a) => a.id !== id),
+      }));
+      persistCurrent();
 
-      resetDemoData: () =>
-        set({
-          profile: DEFAULT_PROFILE,
-          attempts: buildSeedAttempts(),
-          customQuestions: [],
-          sprints: [],
-          flaggedQuestionIds: [],
-        }),
+      if (liveSyncBridge.enabled) {
+        const bridge = liveSyncBridge;
+        void api.deleteEssay(id).catch((err) => {
+          if (get().activeUserId !== snapshotUserId) return;
+          set((state) => {
+            if (state.attempts.some((a) => a.id === removed.id)) return state;
+            const restored = [...state.attempts];
+            restored.splice(
+              Math.min(targetIndex, restored.length),
+              0,
+              removed
+            );
+            return { attempts: restored };
+          });
+          persistCurrent();
+          bridge.onError?.(
+            err instanceof Error
+              ? err.message
+              : "Could not delete essay. Change reverted."
+          );
+        });
+      }
+    },
 
-      resolveQuestion: (id) => {
-        const custom = Array.isArray(get().customQuestions)
-          ? get().customQuestions
-          : [];
-        return getQuestion(id, custom);
-      },
+    addCustomQuestion: (question) => {
+      set((state) => ({
+        customQuestions: [
+          question,
+          ...state.customQuestions.filter((q) => q.id !== question.id),
+        ],
+      }));
+      persistCurrent();
+    },
 
-      getAttemptById: (id) => {
-        const state = get();
-        const found = state.attempts.find((a) => a.id === id);
-        if (found) return found;
-        if (typeof window !== "undefined") {
-          const legacy = localStorage.getItem(`jurisforge-attempt:${id}`);
-          if (legacy) {
-            try {
-              return JSON.parse(legacy) as ExamAttempt;
-            } catch {
-              return undefined;
+    addSession: (session) => {
+      set((state) => {
+        const exists = state.sprints.some((s) => s.id === session.id);
+        const nextSprints = exists
+          ? state.sprints.map((s) => (s.id === session.id ? session : s))
+          : [session, ...state.sprints];
+        return { sprints: nextSprints };
+      });
+      persistCurrent();
+    },
+
+    updateSprintSession: (id, patch) => {
+      let changed = false;
+      set((state) => {
+        const target = state.sprints.find((s) => s.id === id);
+        if (!target) return state;
+        const entries = Object.entries(patch) as [
+          keyof ExamSprintSession,
+          ExamSprintSession[keyof ExamSprintSession],
+        ][];
+        changed = entries.some(([k, v]) => !Object.is(target[k], v));
+        if (!changed) return state;
+        return {
+          sprints: state.sprints.map((s) =>
+            s.id === id ? { ...s, ...patch } : s
+          ),
+        };
+      });
+      if (changed) persistCurrent();
+    },
+
+    savePack: (pack) => {
+      set((state) => {
+        const exists = state.packs.some((p) => p.id === pack.id);
+        const nextPacks = exists
+          ? state.packs.map((p) => (p.id === pack.id ? pack : p))
+          : [pack, ...state.packs];
+        return { packs: nextPacks };
+      });
+      persistCurrent();
+    },
+
+    updatePackProgress: (id, progress) => {
+      const snapshotUserId = get().activeUserId;
+      const target = get().packs.find((p) => p.id === id);
+      if (!target) return;
+      const prevProgress = target.progress;
+
+      set((state) => ({
+        packs: state.packs.map((p) =>
+          p.id === id ? { ...p, progress } : p
+        ),
+      }));
+      persistCurrent();
+
+      if (liveSyncBridge.enabled) {
+        const bridge = liveSyncBridge;
+        void api.updateStudyPack(id, { progress }).catch((err) => {
+          if (get().activeUserId !== snapshotUserId) return;
+          set((state) => ({
+            packs: state.packs.map((p) =>
+              p.id === id ? { ...p, progress: prevProgress } : p
+            ),
+          }));
+          persistCurrent();
+          bridge.onError?.(
+            err instanceof Error
+              ? err.message
+              : "Could not save study pack progress. Change reverted."
+          );
+        });
+      }
+    },
+
+    deletePack: (id) => {
+      const snapshotUserId = get().activeUserId;
+      const prevPacks = get().packs;
+      const targetIndex = prevPacks.findIndex((p) => p.id === id);
+      if (targetIndex === -1) return;
+      const removed = prevPacks[targetIndex];
+
+      set((state) => ({
+        packs: state.packs.filter((p) => p.id !== id),
+      }));
+      persistCurrent();
+
+      if (liveSyncBridge.enabled) {
+        const bridge = liveSyncBridge;
+        void api.deleteStudyPack(id).catch((err) => {
+          if (get().activeUserId !== snapshotUserId) return;
+          set((state) => {
+            if (state.packs.some((p) => p.id === removed.id)) return state;
+            const restored = [...state.packs];
+            restored.splice(
+              Math.min(targetIndex, restored.length),
+              0,
+              removed
+            );
+            return { packs: restored };
+          });
+          persistCurrent();
+          bridge.onError?.(
+            err instanceof Error
+              ? err.message
+              : "Could not delete study pack. Change reverted."
+          );
+        });
+      }
+    },
+
+    updateProfile: (patch) => {
+      const snapshotUserId = get().activeUserId;
+      const prevProfile = get().profile;
+      const nextProfile: StudyProfile = { ...prevProfile, ...patch };
+
+      set({ profile: nextProfile });
+      persistCurrent();
+
+      if (liveSyncBridge.enabled) {
+        const apiPatch = extractApiProfilePatch(patch);
+        if (Object.keys(apiPatch).length === 0) return;
+        const bridge = liveSyncBridge;
+        void api
+          .updateMe(apiPatch)
+          .then((me) => {
+            if (get().activeUserId !== snapshotUserId) return;
+            if (me.profile) {
+              set({ profile: sanitizeProfile(me.profile) });
+              persistCurrent();
             }
+            bridge.onMeUpdated?.(me);
+          })
+          .catch((err) => {
+            if (get().activeUserId !== snapshotUserId) return;
+            set({ profile: prevProfile });
+            persistCurrent();
+            bridge.onError?.(
+              err instanceof Error
+                ? err.message
+                : "Could not save profile settings. Change reverted."
+            );
+          });
+      }
+    },
+
+    applyServerProfile: (profile) => {
+      set({ profile: sanitizeProfile(profile) });
+      persistCurrent();
+    },
+
+    toggleFlagQuestion: (questionId) => {
+      set((state) => {
+        const current = Array.isArray(state.flaggedQuestionIds)
+          ? state.flaggedQuestionIds
+          : [];
+        const exists = current.includes(questionId);
+        return {
+          flaggedQuestionIds: exists
+            ? current.filter((id) => id !== questionId)
+            : [...current, questionId],
+        };
+      });
+      persistCurrent();
+    },
+
+    switchUser: async (userId) => {
+      const previousUserId = get().activeUserId;
+      if (userId === null && previousUserId !== null) {
+        removeCachedAccountStudyRecord(previousUserId);
+      }
+
+      // Clear previous user's data synchronously before hydrating the target key
+      // so user A's records are never visible while switching to user B.
+      set({
+        activeUserId: userId,
+        ...createEmptySlice(),
+        hasHydrated: false,
+      });
+
+      const loaded = readSliceFromStorage(userId);
+      set({
+        activeUserId: userId,
+        ...loaded,
+        hasHydrated: true,
+      });
+    },
+
+    hydrateFromServer: (library) => {
+      set((state) => {
+        const mergedQuestions: ExamQuestion[] = [];
+        const seen = new Set<string>();
+        for (const q of library.questions) {
+          if (!seen.has(q.id)) {
+            seen.add(q.id);
+            mergedQuestions.push(q);
           }
         }
-        if (id.startsWith("demo-")) {
-          const q = getQuestion(id.replace("demo-", ""), state.customQuestions);
-          const fallbackAnswer =
-            "No. The controlling Philippine rule governs the parties' rights based on the material facts.";
-          return {
-            id,
-            questionId: q.id,
-            answer: fallbackAnswer,
-            scratchpad: "",
-            highlights: [],
-            timeSpentSeconds: 480,
-            evaluation: getFallbackEvaluation(fallbackAnswer, q.materialFacts),
-            mode: q.mode,
-            createdAt: new Date().toISOString(),
-          };
+        for (const q of state.customQuestions) {
+          if (!seen.has(q.id)) {
+            seen.add(q.id);
+            mergedQuestions.push(q);
+          }
         }
-        return undefined;
-      },
-    }),
-    {
-      name: "jurisforge-study-store-v3",
-      merge: (persistedState, currentState) => {
-        const persisted = (persistedState ?? {}) as Partial<StudyState>;
+        const serverAttemptIds = new Set(library.attempts.map((a) => a.id));
+        const serverSprintIds = new Set(library.sessions.map((s) => s.id));
         return {
-          ...currentState,
-          ...persisted,
-          profile: {
-            ...DEFAULT_PROFILE,
-            ...(persisted.profile ?? {}),
-          },
-          attempts: Array.isArray(persisted.attempts)
-            ? persisted.attempts
-            : currentState.attempts,
-          customQuestions: Array.isArray(persisted.customQuestions)
-            ? persisted.customQuestions
-            : [],
-          sprints: Array.isArray(persisted.sprints) ? persisted.sprints : [],
-          flaggedQuestionIds: Array.isArray(persisted.flaggedQuestionIds)
-            ? persisted.flaggedQuestionIds
-            : [],
+          attempts: [
+            ...library.attempts,
+            ...state.attempts.filter((a) => !serverAttemptIds.has(a.id)),
+          ],
+          customQuestions: mergedQuestions,
+          packs: library.packs,
+          sprints: [
+            ...library.sessions,
+            ...state.sprints.filter((s) => !serverSprintIds.has(s.id)),
+          ],
+          hasHydrated: true,
         };
-      },
-      onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
-      },
-    }
-  )
-);
+      });
+      persistCurrent();
+    },
+
+    loadSampleData: () => {
+      const samples = buildSampleAttempts();
+      set((state) => {
+        const existingIds = new Set(state.attempts.map((a) => a.id));
+        const toAdd = samples.filter((a) => !existingIds.has(a.id));
+        return {
+          attempts: [...state.attempts, ...toAdd],
+        };
+      });
+      persistCurrent();
+    },
+
+    clearLocalData: () => {
+      const empty = createEmptySlice();
+      set({
+        ...empty,
+        hasHydrated: true,
+      });
+      const storage = getSafeStorage();
+      if (storage) {
+        try {
+          storage.removeItem(LEGACY_V3_STORAGE_KEY);
+          writeSliceToStorage(get().activeUserId, empty);
+          const draftPrefix = `jurisforge-draft:${get().activeUserId ?? "local"}:`;
+          const keysToRemove: string[] = [];
+          for (let i = 0; i < storage.length; i += 1) {
+            const key = storage.key(i);
+            if (key && key.startsWith(draftPrefix)) {
+              keysToRemove.push(key);
+            }
+          }
+          keysToRemove.forEach((key) => storage.removeItem(key));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    },
+
+    getAttemptById: (id) => {
+      return get().attempts.find((a) => a.id === id);
+    },
+
+    resolveQuestion: (id) => {
+      const state = get();
+      const fromCustom = state.customQuestions.find((q) => q.id === id);
+      if (fromCustom) return fromCustom;
+
+      for (const sprint of state.sprints) {
+        const fromSprint = sprint.questions?.find((q) => q.id === id);
+        if (fromSprint) return fromSprint;
+      }
+
+      return sampleQuestions.find((q) => q.id === id);
+    },
+  };
+});
 
 export type { ExamMode };
+
+/** Clears the signed-in account's cached study record before the sign-out form submits. */
+export function clearStudyDataOnSignOut(): void {
+  const userId = useStudyStore.getState().activeUserId;
+  if (userId === null) return;
+  removeCachedAccountStudyRecord(userId);
+  useStudyStore.setState({
+    activeUserId: null,
+    ...createEmptySlice(),
+    hasHydrated: true,
+  });
+}

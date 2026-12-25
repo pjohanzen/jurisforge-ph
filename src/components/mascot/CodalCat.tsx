@@ -136,7 +136,7 @@ export function CodalCat({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
-      alt={`Codal Cat — ${effectiveState}`}
+      alt={`Codal Cat, ${effectiveState}`}
       width={size}
       height={size}
       draggable={false}

@@ -1,0 +1,5 @@
+# Operator-supplied QuAMTO imports are copyright-restricted (UST Faculty of Civil Law)
+# and must never be committed to source control.
+*
+!README.md
+!.gitignore

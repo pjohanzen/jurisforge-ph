@@ -152,7 +152,8 @@ describe("exam utilities & Philippine Bar Phase 1 invariants", () => {
       });
       const res = await POST(req);
       expect(res.status).toBe(200);
-      const pack = await res.json();
+      const { pack, usage } = await res.json();
+      expect(usage.meters.study_pack).toBeDefined();
       expect(pack.subject).toBe("Evidence");
       expect(pack.doctrines[0].title.toLowerCase()).toContain("dying declaration");
       expect(pack.flashcards[0].front.toLowerCase()).toContain("dying declaration");

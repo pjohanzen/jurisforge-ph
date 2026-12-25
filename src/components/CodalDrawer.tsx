@@ -20,22 +20,42 @@ import { useMascot } from "@/components/mascot/MascotProvider";
 import { PH_CODALS, searchCodals } from "@/lib/codals/ph-codals";
 import { modalBackdrop, springs } from "@/lib/motion";
 import { spjiBarSubjects } from "@/lib/syllabus/ph-subjects";
-import type { CodalProvision, SpjiSubjectId } from "@/types/exam";
+import type { CodalProvision, SpjiSubjectId } from "@/lib/types/domain";
 
 export interface CodalDrawerProps {
   open: boolean;
   onClose: () => void;
   initialSubjectId?: SpjiSubjectId | "all";
   locked?: boolean;
+  /** Switches the exam to Practice Mode, which unlocks the codals. */
+  onUnlock?: () => void;
 }
 
 const BOOKMARK_STORAGE_KEY = "jurisforge-bookmarked-codals";
+const SUMMARY_PREFIX = "Summary: ";
+
+/** A provision marked "Summary: " is a restatement, not the text of the law. */
+export function splitSummary(content: string): { isSummary: boolean; text: string } {
+  return content.startsWith(SUMMARY_PREFIX)
+    ? { isSummary: true, text: content.slice(SUMMARY_PREFIX.length) }
+    : { isSummary: false, text: content };
+}
+
+export function codalCitation(
+  item: Pick<CodalProvision, "codeName" | "articleNumber" | "title" | "content">
+): string {
+  const heading = `${item.codeName}, ${item.articleNumber} (${item.title})`;
+  return splitSummary(item.content).isSummary
+    ? `${heading}. ${item.content}`
+    : `${heading}: "${item.content}"`;
+}
 
 export function CodalDrawer({
   open,
   onClose,
   initialSubjectId = "all",
   locked = false,
+  onUnlock,
 }: CodalDrawerProps) {
   const { notify } = useAppFeedback();
   const { react } = useMascot();
@@ -69,7 +89,7 @@ export function CodalDrawer({
       if (!locked) {
         react(
           "idle",
-          "Spot the requisites & exceptions—tap me for a Quick Recit!",
+          "Spot the requisites & exceptions. Tap me for a Quick Recit.",
           3600
         );
       }
@@ -81,7 +101,7 @@ export function CodalDrawer({
     const id = window.setTimeout(() => {
       react(
         "analyzing",
-        `Scanning codals for "${query.trim()}"—note the exact requisites.`,
+        `Scanning codals for "${query.trim()}". Note the exact requisites.`,
         3200
       );
     }, 550);
@@ -143,7 +163,7 @@ export function CodalDrawer({
   }, [codals]);
 
   async function handleCopyCitation(item: CodalProvision) {
-    const citationText = `${item.codeName}, ${item.articleNumber} (${item.title}): "${item.content}"`;
+    const citationText = codalCitation(item);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(citationText);
@@ -162,7 +182,7 @@ export function CodalDrawer({
       if (!locked) {
         react(
           "passed",
-          `Copied ${item.articleNumber}—map its elements directly to the prompt facts.`,
+          `Copied ${item.articleNumber}. Map its elements directly to the prompt facts.`,
           3000
         );
       }
@@ -216,7 +236,7 @@ export function CodalDrawer({
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-ink-secondary">
-                      Unannotated Philippine statutes, codes &amp; rules ·{" "}
+                      Philippine statutes, codes &amp; rules ·{" "}
                       <a
                         href="https://www.ecodalplus.com/ecodals"
                         target="_blank"
@@ -282,7 +302,8 @@ export function CodalDrawer({
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search article, code, or doctrine (e.g. Art. 1544, CPRA, Rule 65)..."
+                        aria-label="Search codals"
+                        placeholder="Search article, code, or doctrine (e.g. Art. 1544, CPRA, Rule 65)"
                         className="h-9 w-full rounded-[10px] border border-border-default bg-surface pl-9 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-accent-primary focus:outline-none"
                       />
                       {query && (
@@ -320,7 +341,7 @@ export function CodalDrawer({
                       }}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                         selectedSubject === "all"
-                          ? "bg-accent-primary text-white"
+                          ? "bg-accent-primary text-accent-primary-fg"
                           : "bg-surface text-ink-secondary hover:text-ink"
                       }`}
                     >
@@ -334,7 +355,7 @@ export function CodalDrawer({
                       }}
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                         selectedSubject === "saved"
-                          ? "bg-accent-primary text-white"
+                          ? "bg-accent-primary text-accent-primary-fg"
                           : "bg-surface text-ink-secondary hover:text-ink"
                       }`}
                     >
@@ -353,7 +374,7 @@ export function CodalDrawer({
                           }}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                             active
-                              ? "bg-accent-primary text-white"
+                              ? "bg-accent-primary text-accent-primary-fg"
                               : "bg-surface text-ink-secondary hover:text-ink"
                           }`}
                         >
@@ -408,11 +429,18 @@ export function CodalDrawer({
                     Codals Locked in Strict Bar Mode
                   </h3>
                   <p className="mt-2 max-w-sm text-xs leading-relaxed text-ink-secondary">
-                    Supreme Court Examplify simulations enforce closed-book
-                    conditions. Switch to{" "}
-                    <strong className="text-ink">Practice Mode</strong> in the
-                    exam header to unlock the Philippine Codal Library.
+                    Bar Mode is closed book, like the real exam. Practice Mode unlocks the
+                    codal library and the ALAC checklist.
                   </p>
+                  {onUnlock && (
+                    <button
+                      type="button"
+                      onClick={onUnlock}
+                      className="apple-btn-secondary mt-4 inline-flex min-h-[44px] items-center px-4 text-xs font-semibold sm:min-h-[34px]"
+                    >
+                      Switch to Practice Mode
+                    </button>
+                  )}
                 </div>
               ) : groupedByCode.length === 0 ? (
                 <div className="apple-card p-8 text-center">
@@ -505,11 +533,16 @@ export function CodalDrawer({
                               </div>
                             </div>
 
+                            {splitSummary(item.content).isSummary && (
+                              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                                Summary, not the text of the law
+                              </p>
+                            )}
                             <p
                               style={{ fontSize: `${fontSize}px` }}
                               className="serif mt-3 whitespace-pre-wrap leading-[1.78] text-ink"
                             >
-                              {item.content}
+                              {splitSummary(item.content).text}
                             </p>
 
                             {showTakeaways && item.keyTakeaway && (

@@ -29,12 +29,12 @@ export interface SelectedAlacPillar {
 interface AlacMascotCoachProps {
   selectedPillar: SelectedAlacPillar;
   isWeakest: boolean;
-  projectedGwa: number;
+  projectedGwa: number | null;
 }
 
 const PET_TIPS_BY_PILLAR: Record<SelectedAlacPillar["key"], string[]> = {
   categorical_answer: [
-    "Sentence one must be an unmistakable 'Yes.' or 'No.'—never hedge in the opening line.",
+    "Sentence one must be an unmistakable 'Yes.' or 'No.' Never hedge in the opening line.",
     "Mirror the exact call of the question before explaining the legal basis.",
   ],
   legal_basis: [
@@ -42,7 +42,7 @@ const PET_TIPS_BY_PILLAR: Record<SelectedAlacPillar["key"], string[]> = {
     "Distinguish the general rule from the exception cleanly in one tight paragraph.",
   ],
   application: [
-    "Every material fact in the prompt is a clue—map each one explicitly to a legal element.",
+    "Every material fact in the prompt is a clue. Map each one explicitly to a legal element.",
     "Use 'Here,' to bridge the rule straight into the specific actors and dates in the prompt.",
   ],
   conclusion: [
@@ -125,7 +125,7 @@ export function AlacMascotCoach({
       return `We're ${gap}% shy of 75% on ${selectedPillar.shortLabel}. ${selectedPillar.advice}`;
     }
     if (selectedPillar.pct >= 85) {
-      return `${selectedPillar.shortLabel} is Bar-ready at ${selectedPillar.pct}% (${selectedPillar.score.toFixed(1)}/${selectedPillar.max}). Keep locking this standard in${projectedGwa < 75 ? " while we lift your weaker pillars." : "."}`;
+      return `${selectedPillar.shortLabel} is Bar-ready at ${selectedPillar.pct}% (${selectedPillar.score.toFixed(1)}/${selectedPillar.max}). Keep locking this standard in${(projectedGwa ?? 0) < 75 ? " while we lift your weaker pillars." : "."}`;
     }
     return selectedPillar.advice;
   }, [petTipIndex, isWeakest, selectedPillar, projectedGwa]);
@@ -222,7 +222,7 @@ export function AlacMascotCoach({
                     interactive
                     onClick={handlePetCat}
                     hopTrigger={hopTrigger}
-                    ariaLabel={`Codal Cat coaching ${selectedPillar.shortLabel} — click for a Bar tip`}
+                    ariaLabel={`Codal Cat coaching ${selectedPillar.shortLabel}. Click for a Bar tip`}
                   />
                 </div>
               )}
@@ -344,7 +344,7 @@ export function AlacMascotCoach({
                           </>
                         ) : (
                           <>
-                            <XCircle size={12} /> Bar Trap — Answer is{" "}
+                            <XCircle size={12} /> Bar trap: the answer is{" "}
                             {currentRecit.answer}
                           </>
                         )}

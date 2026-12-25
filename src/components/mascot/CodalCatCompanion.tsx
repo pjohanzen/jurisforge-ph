@@ -24,6 +24,8 @@ import {
   computeSpjiGwa,
   useStudyStore,
 } from "@/lib/store";
+import { useSession } from "@/components/session/SessionProvider";
+import { filterAttemptsForAverages } from "@/components/study/study-helpers";
 import { CodalCat, type MascotState } from "./CodalCat";
 import { useMascot } from "./MascotProvider";
 
@@ -36,15 +38,15 @@ interface StoredPosition {
 }
 
 const PET_QUIPS_DAY = [
-  "Purring for a 75%+ Bar GWA! Keep pushing, Counsel.",
-  "Codal Cat approves your focus. One crisp ALAC at a time!",
-  "Paws on the codal—your doctrinal recall is sharpening.",
+  "Purring for a 75% Bar average. Keep going, Counsel.",
+  "Codal Cat approves your focus. One crisp ALAC at a time.",
+  "Paws on the codal. Your recall is getting sharper.",
 ];
 
 const PET_QUIPS_NIGHT = [
-  "Fresh brew for the late-night Bar grind. One more drill, then rest!",
+  "Fresh brew for the late-night Bar grind. One more drill, then rest.",
   "Midnight coffee delivered. Keep your categorical openings sharp.",
-  "Late-night Counsel energy! Don't forget to hydrate too.",
+  "Late night, Counsel. Drink some water too.",
 ];
 
 export function CodalCatCompanion() {
@@ -83,6 +85,8 @@ export function CodalCatCompanion() {
   const [cueBadge, setCueBadge] = useState<string | null>(null);
   const [examWoken, setExamWoken] = useState(false);
 
+  const { isDemo } = useSession();
+
   // Popover Quick Recit state
   const [recitIndex, setRecitIndex] = useState(0);
   const [recitChoice, setRecitChoice] = useState<"YES" | "NO" | null>(null);
@@ -102,13 +106,22 @@ export function CodalCatCompanion() {
   const tapTimesRef = useRef<number[]>([]);
   const quipIdxRef = useRef(0);
 
+  const isPublicRoute =
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/reset-password" ||
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
+    pathname.startsWith("/auth/");
+
   const isExamRoute =
     examMode ||
     pathname.startsWith("/exam/") ||
-    (pathname.startsWith("/sprint/") && !pathname.endsWith("/review"));
+    pathname === "/exam" ||
+    (pathname.startsWith("/sprint/") && !pathname.endsWith("/review")) ||
+    pathname === "/sprint";
 
   const isBelowMd = viewport.w < 768;
-  const isCompactExam = viewport.w < 1024;
   const catSize = viewport.w < 640 ? 56 : viewport.w < 1024 ? 68 : 80;
 
   const clampPos = useCallback(
@@ -233,15 +246,23 @@ export function CodalCatCompanion() {
     };
   }, [open, panelView, recitChoice, viewport.w, viewport.h]);
 
-  const alac = useMemo(() => computeAlacSummary(attempts), [attempts]);
+  // The same essays the Overview and Progress pages count.
+  const counted = useMemo(
+    () => filterAttemptsForAverages(attempts, isDemo).filter((a) => a.evaluation),
+    [attempts, isDemo]
+  );
+  const alac = useMemo(() => computeAlacSummary(counted), [counted]);
   const gwa = useMemo(
-    () => computeSpjiGwa(attempts, customQuestions),
-    [attempts, customQuestions]
+    () => computeSpjiGwa(counted, customQuestions),
+    [counted, customQuestions]
   );
 
   const pageNote = useMemo(() => {
     if (isExamRoute) {
       return "Exam timer is active. Lead with a categorical Yes or No, cite the rule, and map every material fact.";
+    }
+    if (counted.length === 0) {
+      return "Finish one graded essay and I can tell you which part of your ALAC to work on.";
     }
     if (pathname.startsWith("/subjects")) {
       return `Remedial Law & Ethics holds 25% of the SPJI Bar GWA, with Civil & Commercial-Tax at 20% each. Priority subject: ${gwa.prioritySubject.shortTitle}.`;
@@ -263,19 +284,20 @@ export function CodalCatCompanion() {
       return "Check every missed material fact below, then run a quick rewrite to push your score past 75%.";
     }
     return `Weakest ALAC pillar: ${alac.weakestPillar.label}. ${alac.weakestPillar.advice}`;
-  }, [isExamRoute, pathname, gwa, alac]);
+  }, [isExamRoute, pathname, counted.length, gwa, alac]);
 
   const currentRecit = QUICK_RECIT_POOL[recitIndex % QUICK_RECIT_POOL.length];
   const isRecitCorrect =
     recitChoice !== null && recitChoice === currentRecit.answer;
 
-  // Yield automatically if disabled, unhydrated, inline cat visible, or compact active exam
+  // Yield automatically if disabled, unhydrated, inline cat visible, on public pages, or during timed exams
   if (
     !hydrated ||
     !showCompanion ||
     inlineVisible ||
     !pos ||
-    (isExamRoute && isCompactExam)
+    isPublicRoute ||
+    isExamRoute
   ) {
     return null;
   }
@@ -330,6 +352,12 @@ export function CodalCatCompanion() {
       originY: pos.y,
       moved: false,
     };
+    // Capture now, not after the first move: a quick mouse drag leaves the cat before a move reaches it.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -341,11 +369,6 @@ export function CodalCatCompanion() {
       drag.moved = true;
       setDragging(true);
       setOpen(false);
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unsupported
-      }
     }
     if (drag.moved) {
       const next = clampPos(
@@ -448,7 +471,7 @@ export function CodalCatCompanion() {
           }}
           aria-label={
             isExamRoute
-              ? "Codal Cat in Exam Focus mode — click to inspect"
+              ? "Codal Cat is quiet during exams. Open"
               : "Wake Codal Cat"
           }
           className="apple-chrome pointer-events-auto flex items-center gap-2 rounded-l-[12px] border border-r-0 border-border-strong px-3 py-2 text-[11.5px] font-semibold text-ink-secondary shadow-md transition hover:bg-surface hover:text-ink"
@@ -671,7 +694,7 @@ export function CodalCatCompanion() {
                   </>
                 ) : (
                   <>
-                    <XCircle size={11} /> Bar Trap — {currentRecit.answer}
+                    <XCircle size={11} /> Bar trap: the answer is {currentRecit.answer}
                   </>
                 )}
               </span>
@@ -802,7 +825,7 @@ export function CodalCatCompanion() {
             role="button"
             tabIndex={0}
             aria-expanded={open}
-            aria-label={`Codal Cat study companion (${effectiveCatState}) — tap to interact or drag to move`}
+            aria-label={`Codal Cat study companion (${effectiveCatState}). Tap to open, drag to move`}
             title={
               isExamRoute
                 ? "Codal Cat (Exam Focus)"

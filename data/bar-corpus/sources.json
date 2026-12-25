@@ -1,0 +1,322 @@
+[
+  {
+    "id": "2022-civil-p1",
+    "year": 2022,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law I",
+    "printedTitle": "CIVIL LAW I",
+    "expectedCount": 15,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/CIVIL-LAW-I.pdf",
+    "sha256": "660594a3fc6a62809bf108a6bb696f0b06c251be53e91b2b3ad86c986cf2f7c6"
+  },
+  {
+    "id": "2022-civil-p2",
+    "year": 2022,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law II",
+    "printedTitle": "CIVIL LAW II (WITH PRACTICAL EXERCISES)",
+    "expectedCount": 12,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/CIVIL-LAW-II.pdf",
+    "sha256": "a8a0b0f787eaedff7715cb046c352c223a91080efa2b902820b9c6309a1430ae"
+  },
+  {
+    "id": "2022-commercial-tax",
+    "year": 2022,
+    "spjiSubjectId": "commercial-tax",
+    "subject": "Commercial Law",
+    "printedTitle": "COMMERCIAL LAW",
+    "expectedCount": 12,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/COMMERCIAL-LAW.pdf",
+    "sha256": "22686d20edb1a40cdf049e1616e7ba9df77dfde57b162dd7eb83ed0ff46c4446"
+  },
+  {
+    "id": "2022-criminal",
+    "year": 2022,
+    "spjiSubjectId": "criminal",
+    "subject": "Criminal Law",
+    "printedTitle": "CRIMINAL LAW (WITH PRACTICAL EXERCISES)",
+    "expectedCount": 15,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/CRIMINAL-LAW.pdf",
+    "sha256": "a9e56937bfcb2547c699e79f623d6c80b42f3d8d201fe106dc42883f470e9291"
+  },
+  {
+    "id": "2022-labor",
+    "year": 2022,
+    "spjiSubjectId": "labor",
+    "subject": "Labor Law",
+    "printedTitle": "LABOR LAW AND SOCIAL LEGISLATION",
+    "expectedCount": 12,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/Labor-Law-and-Social-Legislation.pdf",
+    "sha256": "e637cdfdb84b12cc49e085d641c1c89a1e12b7be681f5f106f8d61dcec1c0c37"
+  },
+  {
+    "id": "2022-political",
+    "year": 2022,
+    "spjiSubjectId": "political",
+    "subject": "Political Law",
+    "printedTitle": "POLITICAL LAW AND INTERNATIONAL LAW (WITH RELATED TAX PRINCIPLES)",
+    "expectedCount": 15,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/Political-Law-and-International-Law.pdf",
+    "sha256": "bbd97692898d7c316334dff32080f41ea3dea088982c1882262ef22e7c686353"
+  },
+  {
+    "id": "2022-remedial-ethics-p1",
+    "year": 2022,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial Law I",
+    "printedTitle": "REMEDIAL LAW I",
+    "expectedCount": 15,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/REMEDIAL-LAW-I.pdf",
+    "sha256": "1ec669ef97df04177d49f54c64299435141401f57ee9cbc90c3c0f1791ad3fdf"
+  },
+  {
+    "id": "2022-remedial-ethics-p2",
+    "year": 2022,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial Law II & Ethics",
+    "printedTitle": "REMEDIAL LAW II (WITH BASIC TAX REMEDIES) AND LEGAL ETHICS",
+    "expectedCount": 12,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/01/REMEDIAL-LAW-II.pdf",
+    "sha256": "5c64e4d37ab345935a23732d28ae6579be2fc613a55955190a97f891b13317dc"
+  },
+  {
+    "id": "2023-civil",
+    "year": 2023,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law",
+    "printedTitle": "CIVIL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/2023-Civil-Law.pdf",
+    "sha256": "965920ca0bab7a0bc339611df07e1c1c0939528e996db3b111ad73ea0a003b51"
+  },
+  {
+    "id": "2023-commercial-tax",
+    "year": 2023,
+    "spjiSubjectId": "commercial-tax",
+    "subject": "Commercial & Tax",
+    "printedTitle": "COMMERCIAL AND TAXATION LAWS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/2023-Commercial-and-Taxation-Laws.pdf",
+    "sha256": "d44e20207b93d88b351c190e265a96f21adeb3ba3894ff0ef5f6f3194d1d37dd"
+  },
+  {
+    "id": "2023-criminal",
+    "year": 2023,
+    "spjiSubjectId": "criminal",
+    "subject": "Criminal Law",
+    "printedTitle": "CRIMINAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/BAR2023/09242023AM.pdf",
+    "sha256": "07b0e18d162397b3c7f5871e2a115c4c945bc931689cd11db6deabe1dcbefeca"
+  },
+  {
+    "id": "2023-labor",
+    "year": 2023,
+    "spjiSubjectId": "labor",
+    "subject": "Labor Law",
+    "printedTitle": "LABOR LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/2023-Labor-Law.pdf",
+    "sha256": "e2fd7df8b7d6d1bcdf7faf42a2d95753635663a2a2572878a63a162f3d635181"
+  },
+  {
+    "id": "2023-political",
+    "year": 2023,
+    "spjiSubjectId": "political",
+    "subject": "Political Law",
+    "printedTitle": "POLITICAL LAW AND PUBLIC INTERNATIONAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/2023-Political-Law-and-Public-International-Law.pdf",
+    "sha256": "c985652130d567056461394cfe8884fac3c3d0d32fa7bdb60e3297161c13b710"
+  },
+  {
+    "id": "2023-remedial-ethics",
+    "year": 2023,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial Law",
+    "printedTitle": "REMEDIAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2023/09/BAR2023/09242023PM.pdf",
+    "sha256": "60960b40e284547b8b3df5261b6c8001c9d898e38a188f4e04b93607f898cf56"
+  },
+  {
+    "id": "2024-civil",
+    "year": 2024,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law",
+    "printedTitle": "CIVIL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/1IURMWGOEZP.pdf",
+    "sha256": "0c1fb6fdc3f27ae040addf2d14ed604455a8136a4c443bb2015d5e6066895779"
+  },
+  {
+    "id": "2024-commercial-tax",
+    "year": 2024,
+    "spjiSubjectId": "commercial-tax",
+    "subject": "Commercial & Tax",
+    "printedTitle": "COMMERCIAL AND TAXATION LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/2EDJ864SJGR.pdf",
+    "sha256": "4ceca7f25744c74c1beb72ac1a163543c0cb28f53e0c818cc1a955255e8a15bc"
+  },
+  {
+    "id": "2024-criminal",
+    "year": 2024,
+    "spjiSubjectId": "criminal",
+    "subject": "Criminal Law",
+    "printedTitle": "CRIMINAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/1BIJVUAWXJJ.pdf",
+    "sha256": "97c823f756be1b0038917ab61fe1e7b9621bff41844613947265d0ad3da1d52a"
+  },
+  {
+    "id": "2024-labor",
+    "year": 2024,
+    "spjiSubjectId": "labor",
+    "subject": "Labor Law",
+    "printedTitle": "LABOR LAW AND SOCIAL LEGISLATIONS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/2HGGBOKXAPZ.pdf",
+    "sha256": "32b08db8be56f412cc1259ecae202c3a40ceb90226b56b87694c8579edb46b07"
+  },
+  {
+    "id": "2024-political",
+    "year": 2024,
+    "spjiSubjectId": "political",
+    "subject": "Political Law",
+    "printedTitle": "POLITICAL AND PUBLIC INTERNATIONAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/1PQ6BNEEUD6.pdf",
+    "sha256": "e5d7b82fb5135ad7d9eeb7fb032a6addcf06793285a05d5d70763ebd1d9d36ca"
+  },
+  {
+    "id": "2024-remedial-ethics",
+    "year": 2024,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial & Ethics",
+    "printedTitle": "REMEDIAL LAW, LEGAL AND JUDICIAL ETHICS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2024/09/2LUKPWKCJOR.pdf",
+    "sha256": "2df5daae3b24f8257e9e313ce51e9c92f56e802476260a35e7e126135e30a6dc"
+  },
+  {
+    "id": "2025-civil",
+    "year": 2025,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law",
+    "printedTitle": "CIVIL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/JDCHYCLVBS.pdf",
+    "sha256": "6708c2f7dc4d24436087a5a3b64d072a4391a50f1398d9a3375a4addd9d8d153"
+  },
+  {
+    "id": "2025-commercial-tax",
+    "year": 2025,
+    "spjiSubjectId": "commercial-tax",
+    "subject": "Commercial & Tax",
+    "printedTitle": "COMMERCIAL AND TAXATION LAWS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/GNFKKY9Z4Z.pdf",
+    "sha256": "877c794a053ae615ca62ae16c2935be25ba6e187738898b04aa94ce9ac37bd9c"
+  },
+  {
+    "id": "2025-criminal",
+    "year": 2025,
+    "spjiSubjectId": "criminal",
+    "subject": "Criminal Law",
+    "printedTitle": "CRIMINAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/VU7YFGL6SR.pdf",
+    "sha256": "e6f02e6449f1eb7876e9a259e41be1c061c90987610ea4cfda9e204c1dde8cf6"
+  },
+  {
+    "id": "2025-labor",
+    "year": 2025,
+    "spjiSubjectId": "labor",
+    "subject": "Labor Law",
+    "printedTitle": "LABOR LAW AND SOCIAL LEGISLATIONS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/6T6TZN3NY8.pdf",
+    "sha256": "f76caef7e5b577f02d30ac1f968a11f09fae2afdc80299ce5977f3963df689e3"
+  },
+  {
+    "id": "2025-political",
+    "year": 2025,
+    "spjiSubjectId": "political",
+    "subject": "Political Law",
+    "printedTitle": "POLITICAL AND PUBLIC INTERNATIONAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/IXBYUDZS3U.pdf",
+    "sha256": "7dcdc3adabe531665197c80c6dedf0ce6c02f81f08ef3e211f572e7b3bf19f5f"
+  },
+  {
+    "id": "2025-remedial-ethics",
+    "year": 2025,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial & Ethics",
+    "printedTitle": "REMEDIAL LAW, LEGAL AND JUDICIAL ETHICS WITH PRACTICAL EXERCISES",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2025/09/LCXLQ3T9FF.pdf",
+    "sha256": "a7996a092280eecb08e69046026adb0f5fff07ae7b8c2f4506ee8cbf6b2b3c9d"
+  },
+  {
+    "id": "2026-civil",
+    "year": 2026,
+    "spjiSubjectId": "civil",
+    "subject": "Civil Law",
+    "printedTitle": "CIVIL LAW AND LAND TITLES AND DEEDS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Civil-Law-and-Land-Titles-and-Deeds.pdf",
+    "sha256": "7c42fe7c81d8794fc8b85a9441872c8472ccdfe123ce802c7eda2bb56d2557e0"
+  },
+  {
+    "id": "2026-commercial-tax",
+    "year": 2026,
+    "spjiSubjectId": "commercial-tax",
+    "subject": "Commercial & Tax",
+    "printedTitle": "COMMERCIAL AND TAXATION LAWS",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Commercial-and-Taxation-Laws.pdf",
+    "sha256": "bbf84516da23c7ed80c86074452beacd5b6646d63a72a750ccc85b1d90daff1c"
+  },
+  {
+    "id": "2026-criminal",
+    "year": 2026,
+    "spjiSubjectId": "criminal",
+    "subject": "Criminal Law",
+    "printedTitle": "CRIMINAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Criminal-Law.pdf",
+    "sha256": "fc8d37017054e89d01d167779ca98f97c57b973596d2ae2a7a117802f628aa26"
+  },
+  {
+    "id": "2026-labor",
+    "year": 2026,
+    "spjiSubjectId": "labor",
+    "subject": "Labor Law",
+    "printedTitle": "LABOR LAW AND SOCIAL LEGISLATION",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Labor-Law-and-Social-Legislation.pdf",
+    "sha256": "96333ab391b074c618cde4f3e416414580da0858ea1b5a4368125698c81cb69b"
+  },
+  {
+    "id": "2026-political",
+    "year": 2026,
+    "spjiSubjectId": "political",
+    "subject": "Political Law",
+    "printedTitle": "POLITICAL AND PUBLIC INTERNATIONAL LAW",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Political-and-Public-International-Law-Law.pdf",
+    "sha256": "7a52b68aa426bb37607d5c4ffc399c274966ec1a0f2a16282b63b21d22da55db"
+  },
+  {
+    "id": "2026-remedial-ethics",
+    "year": 2026,
+    "spjiSubjectId": "remedial-ethics",
+    "subject": "Remedial & Ethics",
+    "printedTitle": "REMEDIAL LAW, LEGAL AND JUDICIAL ETHICS, WITH PRACTICAL EXERCISES",
+    "expectedCount": 20,
+    "sourceUrl": "https://sc.judiciary.gov.ph/wp-content/uploads/2026/09/2026-BAR-Remedial-Law-Legal-and-Judicial-Ethics-with-Practical-Exercises.pdf",
+    "sha256": "c40ae629775ecf0cc937c744ae75047bfc21db0ec1c632a340b31d87bb2a11b8"
+  }
+]
