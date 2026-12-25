@@ -40,3 +40,9 @@ Ranked by impact on security, data loss, grading accuracy, and legal accuracy.
 - **Cycle 1 (P0 fixes): COMPLETE** — all P0 fixes landed and verified (see progress.md).
 - **Cycle 2 (Lead review fixes + remaining hardening): COMPLETE** — all listed D1/D2 low items verified.
 - **Cycle 3 / 3b / 3c (QA, blocker fixes, final re-check): COMPLETE** — `tsc` exit 0, `eslint` exit 0 (0 warnings), Vitest 39 files / 349 tests passed, `next build` exit 0 (37 route entries), Playwright 270/270 across 6 viewports × Light/Dark + 3 journeys; ready for user commit and deploy.
+
+## Cycle 4 (Opus 5.5 High lead) — IN PROGRESS
+
+- **4A**: Live-mode signed-out verification and CSP check.
+- **4B**: Tablet touch-nav label alignment and auth-page notice layout.
+- **4C**: Adversarial review of the client data-loss fixes D2-01/03/04/05/09/13 (never independently reviewed), report at `docs/qa/C4-client-data-review.md`.
