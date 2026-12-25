@@ -4,12 +4,12 @@
 - **standby_lead**: Gemini Neon High
 - **worker_model**: `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214), variant `high`
 - **current_branch**: `ship/production-release`
-- **last_green_commit**: `666fce0`
+- **last_green_commit**: `6cfa8ae`
 - **rollback points**: `f5eec37` (tag `checkpoint-pre-ship`), `114d43a`
-- **current_cycle**: 4
+- **current_cycle**: 6
 - **status**: RUNNING
-- **in_flight_or_open_defects**: Cycle 4 in progress: 4A live-mode signed-out verification and CSP check; 4B tablet touch-nav label alignment and auth-page notice layout; 4C adversarial review of the client data-loss fixes D2-01/03/04/05/09/13 (never independently reviewed), report at `docs/qa/C4-client-data-review.md`.
-- **next_exact_action**: When the Cycle 4 workers report: lead reviews the diffs, then a Cycle 5 fix round for the C4 tickets (owner split: exam rooms and exam components / store and session), then a full QA gate.
+- **in_flight_or_open_defects**: none blocking; see roadmap Open / next
+- **next_exact_action**: Cycle 6: lead decides whether to add a base-version conflict token to PATCH /api/sessions/[id] drafts (P1 cross-device), else final ship sign-off
 - **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.
 
 ## Locked decisions
@@ -30,3 +30,4 @@
 ## Handoff log
 
 - 2026-12-25 15:55 PST, Gemini Neon High -> Opus 5.5 High, reason: user switched the lead model with the bidirectional failover prompt.
+- Cycles 4-5 green under Opus 5.5 High (commit `6cfa8ae`; all gates green, Worker 5C).

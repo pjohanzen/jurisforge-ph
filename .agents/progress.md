@@ -105,3 +105,47 @@ Verified pre-hardening checkpoint: commit `114d43a` (`chore(release): verified p
 - [x] Manifest & Play Console audit — `src/app/manifest.ts` has `id`, `start_url`, `scope`, `display: "standalone"`, `orientation`, and all 4 icon files exist under `public/icons/`; `/privacy`, `/terms`, and `/settings` (Delete account) exist and build cleanly.
 
 Hardening pass added: `scripts/preflight-go-live.ts` + `npm run preflight`, `GET /api/health`, `/robots.txt`, `/sitemap.xml`, `X-Frame-Options: SAMEORIGIN`, `/.well-known/assetlinks.json` dual env aliases, and `src/lib/platform/runtime.ts` TWA detection + Play Store PayMongo suppression + Digital Goods API seam. `SHIP_REPORT.md` updated with updated gate numbers and the Launch & Google Play TWA Hardening Pass runbook. Worker C edited only `SHIP_REPORT.md` and `.agents/progress.md` after all gates passed.
+
+## Cycle 4 — Live verification, layout and adversarial client-data review
+
+### 4A — Live-mode signed-out verification
+- Added the live-mode Playwright check (`tests/e2e/live-signed-out.spec.ts`, `E2E_MODE=live`) against a build configured with placeholder Supabase settings: private pages redirect to sign-in and keep the return path, public pages stay public, public metadata/manifest/icons and `/api/health` respond 200, health reports live mode without exposing secret values, private and mutating APIs answer 401 without a session, cross-origin mutating API calls answer 403, the PayMongo webhook refuses unsigned calls, and login/signup render without CSP violations, console errors or the demo banner.
+- Made `/api/health`, `/robots.txt` and `/sitemap.xml` public in the auth middleware; one shared same-origin check (`src/lib/http/same-origin.ts`) is used by both middleware and API routes.
+- Changed `X-Frame-Options` from `SAMEORIGIN` to `DENY` in `next.config.ts`.
+
+### 4B — Layout fixes
+- Tablet touch-nav labels are centered in their tap targets (`src/components/AppShell.tsx`: `inline-flex items-center justify-center` on the nav links).
+- `Notice` gained `layout="stacked"` so the auth-page demo notice keeps its action below the text at every width (`src/components/auth/AuthShell.tsx`, `src/components/ui/Notice.tsx`), covered by `src/components/ui/Notice.test.tsx` (2 tests) and `src/components/auth/AuthShell.test.tsx` (1 test).
+
+### 4C — Adversarial review of the client data-loss fixes
+- Independent review report: `docs/qa/C4-client-data-review.md`. Original red run: 4 failed | 7 passed test files (11 total); 10 failed | 69 passed tests (79 total). All 10 failures were the red tests for tickets C4-01..C4-10.
+- Tickets filed: **C4-01 High** legacy `plq-N` Practice Lab drafts orphaned by the pack-qualified id; **C4-02 High** booklet record without `unsynced` erased when opened; **C4-03 High** local/signed-out tab skips the `/api/me` check before grading; **C4-04 High** server-deleted essay returns after reload from the local cache; **C4-05 Medium** deleted essay kept as an `OtherVersion` in an open booklet; **C4-06 Medium** failed save in a closed tab never retried by another open tab that says Saved; **C4-07 Medium** finishing a booklet deletes a newer scratchpad from another tab; **C4-08 Low** stale `/api/me` reply applied after the account marker changed again; **C4-09 Medium** old demo booklet essays missing from the weighted average; **C4-10 Low** legacy `jurisforge:{id}` draft ignored for a signed-in student.
+
+## Cycle 5 — C4 fixes, lead review and full gate
+
+### 5A — C4-01..C4-10 fixes
+- Fixed all ten C4 tickets across the exam rooms/exam components (`draft-storage.ts`, `SprintDraftStorage.ts`, `SprintExamRoom.tsx`, `account-check.ts`) and store/session (`store.ts`, `SessionProvider.tsx`, `Dashboard.tsx`, `ProgressView.tsx`, `CodalCatCompanion.tsx`).
+- Review tests in `tests/review/c4-exam.test.tsx` (12), `c4-sprint.test.tsx` (9), `c4-store-session.test.tsx` (9) and `c4-average.test.tsx` (2) now pass; `src/components/ExamRoom.test.tsx` and `tests/review/d2-exam-room.test.tsx` were updated for the always-check-account behavior.
+
+### 5B — Lead-review follow-ups
+- Consolidated the same-origin guard into `src/lib/http/same-origin.ts`, used by `src/middleware.ts` (cross-site API mutations get 403 JSON before auth can answer 401) and `src/lib/http/request.ts`; `/api/health`, `/robots.txt` and `/sitemap.xml` are public in `src/lib/supabase/middleware.ts`; `X-Frame-Options: DENY` in `next.config.ts`.
+
+### 5B-fix — Session probe once per load
+- Lead review caught the foreground `/api/me` probe running again on every navigation. `src/components/session/SessionProvider.tsx` now probes once per page load and skips `/login`, `/signup` and `/reset-password`; covered by `src/components/session/SessionProvider.test.tsx` (4 tests).
+
+### Gate results (Worker 5C, 25 Dec 2026 — all green, all through `.agents/check.sh`)
+
+| # | Check | Exit | Result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | 0 | Zero TypeScript errors |
+| 2 | `npm run lint` | 0 | `eslint . --max-warnings=0`: 0 errors, 0 warnings |
+| 3 | `npx vitest run` | 0 | **49 test files passed, 410 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | 0 | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | 0 | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; reuses the step 4 build (`next start`, no rebuild) |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | 0 | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | `rm -rf .next && npm run build` (restore demo, no env) | 0 | Demo build restored, 30 static pages generated |
+| 8 | Secret scan of demo `.next/static` | 0 | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY`, `sk_live_`/`sk_test_` values; names appear only in `.next/server/**`; no `"use client"` file imports `env.server` or reads those variables |
+| 9 | Copy grep in `src` | 0 | No user-facing "Hypo", "Hypothetical", "Forms Lab", "Examplify" or "unlimited"; only `Math.hypot`, test assertions, and code comments matched |
+| 10 | Scope check (`git status --short`, `git diff --stat`) | 0 | 29 files changed (20 modified, 9 new), all within the Cycle 4/5 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
+
+Committed as `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`).

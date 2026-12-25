@@ -40,9 +40,24 @@ Ranked by impact on security, data loss, grading accuracy, and legal accuracy.
 - **Cycle 1 (P0 fixes): COMPLETE** — all P0 fixes landed and verified (see progress.md).
 - **Cycle 2 (Lead review fixes + remaining hardening): COMPLETE** — all listed D1/D2 low items verified.
 - **Cycle 3 / 3b / 3c (QA, blocker fixes, final re-check): COMPLETE** — `tsc` exit 0, `eslint` exit 0 (0 warnings), Vitest 39 files / 349 tests passed, `next build` exit 0 (37 route entries), Playwright 270/270 across 6 viewports × Light/Dark + 3 journeys; ready for user commit and deploy.
+- **Cycle 4 / Cycle 5 (Opus 5.5 High lead — live verification, layout, C4 review and fixes): COMPLETE** — commit `6cfa8ae`; gates green (see progress.md): `tsc` exit 0, `eslint` exit 0 (0 warnings), Vitest 49 files / 410 tests passed, demo build exit 0 (40 route entries), Playwright 270/270, live build + 9/9 live signed-out tests, secret scan and copy grep clean.
 
-## Cycle 4 (Opus 5.5 High lead) — IN PROGRESS
+## Cycle 4 (Opus 5.5 High lead) — COMPLETE
 
-- **4A**: Live-mode signed-out verification and CSP check.
-- **4B**: Tablet touch-nav label alignment and auth-page notice layout.
-- **4C**: Adversarial review of the client data-loss fixes D2-01/03/04/05/09/13 (never independently reviewed), report at `docs/qa/C4-client-data-review.md`.
+- **4A**: Live-mode signed-out verification and CSP check — complete (live Playwright spec, public `/api/health` + `/robots.txt` + `/sitemap.xml`, one shared same-origin check, `X-Frame-Options: DENY`).
+- **4B**: Tablet touch-nav label alignment and auth-page notice layout — complete.
+- **4C**: Adversarial review of the client data-loss fixes D2-01/03/04/05/09/13 (never independently reviewed) — report at `docs/qa/C4-client-data-review.md`; tickets C4-01..C4-10 filed.
+
+## Cycle 5 (Opus 5.5 High lead) — COMPLETE
+
+- **5A**: Fixed C4-01..C4-10 across exam rooms/components and store/session; all C4 review tests green.
+- **5B**: Lead-review follow-ups: one shared same-origin check, public `/api/health`/`/robots.txt`/`/sitemap.xml`, `X-Frame-Options: DENY`.
+- **5B-fix**: Foreground session probe runs once per load (not on every navigation; caught in lead review).
+- **Gate (Worker 5C, commit `6cfa8ae`)**: `tsc --noEmit` exit 0; `npm run lint` exit 0 (0 warnings); Vitest 49 files / 410 tests passed; demo build (no env) exit 0 (40 routes, 30 static pages); Playwright 270/270 passed (reuses demo build); live build + 9/9 live signed-out tests passed; demo build restored; secret scan and copy grep clean; scope 29 files, all Cycle 4/5.
+
+## Open / next
+
+1. **P1**: Cross-device edits to the same booklet question are last-write-wins with no warning; this needs a base-version token in the session PATCH contract.
+2. **P2**: A draft written while signed out is adopted by the next account to sign in (only reachable after a mid-essay sign-in expiry in live mode).
+3. **P2**: An old auth-resume record without `ownerId` is rejected for everyone.
+4. **Owner decisions pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.

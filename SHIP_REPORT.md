@@ -244,3 +244,33 @@ curl -sS https://<domain>/api/health
 - **Account Deletion URL**: Google Play requires a web-accessible account deletion path. Provide **`https://<domain>/settings`** (in-app Delete account flow with `DELETE` confirmation; also referenced from **`https://<domain>/privacy`** as the account deletion/privacy URL).
 - **Billing**: because the TWA suppresses PayMongo checkout inside the installed Play Store app (`play_twa` channel), confirm whether any Play-managed digital goods are offered before declaring in-app purchases; the Digital Goods API seam in `src/lib/platform/runtime.ts` is ready for a future Play Billing integration.
 - **App content**: confirm target audience, ads declaration (none), and that official questions are labelled as unofficial/AI study material.
+
+## 8. Cycle 4/5 (Opus 5.5 High lead)
+
+Commit `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`) on `ship/production-release`. Lead: Opus 5.5 High; workers: DeepSeek V4.1 Flash 1214 High via OpenCode.
+
+### What changed
+
+- **4A live verification**: added the live-mode signed-out Playwright spec (built with placeholder Supabase settings) covering sign-in redirects with return path, public pages, public metadata/manifest/icons and `/api/health`, 401 on private and mutating APIs, 403 on cross-origin mutating APIs, unsigned webhook refusal, and clean login/signup CSP and console. `/api/health`, `/robots.txt` and `/sitemap.xml` are public; one shared same-origin check guards middleware and API routes; `X-Frame-Options` is now `DENY`.
+- **4B layout**: tablet touch-nav labels are centered in their tap targets; the auth-page demo notice stacks its action below the text at every width.
+- **4C review and Cycle 5 fixes**: independent adversarial review (`docs/qa/C4-client-data-review.md`) filed C4-01..C4-10. All ten were fixed: legacy `plq-N` and `jurisforge:{id}` drafts migrate correctly for the single matching owner; old booklet records without `unsynced` are not erased; a local/signed-out tab checks `/api/me` before grading; server-deleted essays no longer return from the local cache or stay as OtherVersions in an open booklet; failed booklet saves are retried across open tabs; finishing a booklet keeps a newer scratchpad from another tab; stale `/api/me` replies are ignored; old demo booklet essays count in the weighted average. The session probe now runs once per load and skips auth pages.
+
+### Final gates (Worker 5C, 25 Dec 2026, all through `.agents/check.sh`, run in order)
+
+| # | Command | Exit | Verified result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | **0** | Zero TypeScript errors |
+| 2 | `npm run lint` | **0** | `eslint . --max-warnings=0` — 0 errors, 0 warnings |
+| 3 | `npx vitest run` | **0** | **49 test files passed, 410 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | **0** | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | **0** | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; reuses the step 4 build (`next start`, no rebuild) |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | **0** | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | `rm -rf .next && npm run build` (restore demo, no env) | **0** | Demo build restored, 30 static pages generated |
+| 8 | Secret scan of demo `.next/static` | **0** | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` values; those names appear only in `.next/server/**`; no `"use client"` file imports `env.server` or reads those variables |
+| 9 | Copy grep in `src` | **0** | No user-facing "Hypo", "Hypothetical", "Forms Lab", "Examplify" or "unlimited"; only `Math.hypot`, test assertions, and code comments matched |
+| 10 | Scope check (`git status --short`, `git diff --stat`) | **0** | 29 files changed (20 modified, 9 new), all within the Cycle 4/5 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
+
+### Known limitations (plain words)
+
+1. **Two devices editing the same booklet question**: if two devices edit the same booklet question, the last save wins and the earlier edit is silently overwritten. Fixing it needs a base-version token in the session PATCH contract so the server can detect the conflict.
+2. **Signed-out draft adopted by the next account**: a draft written while signed out is kept on the device and picked up by the next account that signs in. In live mode this is only reachable after a sign-in expires mid-essay.
