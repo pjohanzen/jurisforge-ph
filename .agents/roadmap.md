@@ -55,9 +55,19 @@ Ranked by impact on security, data loss, grading accuracy, and legal accuracy.
 - **5B-fix**: Foreground session probe runs once per load (not on every navigation; caught in lead review).
 - **Gate (Worker 5C, commit `6cfa8ae`)**: `tsc --noEmit` exit 0; `npm run lint` exit 0 (0 warnings); Vitest 49 files / 410 tests passed; demo build (no env) exit 0 (40 routes, 30 static pages); Playwright 270/270 passed (reuses demo build); live build + 9/9 live signed-out tests passed; demo build restored; secret scan and copy grep clean; scope 29 files, all Cycle 4/5.
 
+## Cycle 6 (Opus 5.5 High lead) — COMPLETE
+
+- **6A**: Server `public.save_session_drafts` with row lock, per-question `rev` save count and `baseRev` conflicts; sessions service, contracts, domain types and `/api/sessions/[id]` route updated.
+- **6B**: Client sends per-question `baseRev`, keeps the other version on conflict and resends the student's text.
+- **6B-fix**: Always send `baseRev` (caught in lead review).
+- **Gate (Worker 6C)**: `tsc --noEmit` exit 0; `npm run lint` exit 0 (0 warnings); Vitest 52 files / 432 tests passed; demo build (no env) exit 0 (40 routes, 30 static pages); Playwright 270/270 passed; live build + 9/9 live signed-out tests passed; demo build restored; secret scan clean; migration re-apply covered by `tests/db/rls-and-schema.test.ts:137`; scope 11 files, all Cycle 6.
+
 ## Open / next
 
-1. **P1**: Cross-device edits to the same booklet question are last-write-wins with no warning; this needs a base-version token in the session PATCH contract.
-2. **P2**: A draft written while signed out is adopted by the next account to sign in (only reachable after a mid-essay sign-in expiry in live mode).
-3. **P2**: An old auth-resume record without `ownerId` is rejected for everyone.
-4. **Owner decisions pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.
+1. **P2**: A draft written while signed out is adopted by the next account to sign in (only reachable after a mid-essay sign-in expiry in live mode).
+2. **P2**: An old auth-resume record without `ownerId` is rejected for everyone.
+3. **Owner decisions pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor); move the project out of iCloud-synced Documents.
+
+### Fixed in Cycle 6
+
+- **P1 (fixed)**: Cross-device edits to the same booklet question were last-write-wins with no warning; `save_session_drafts` now uses a per-question `rev` and `baseRev` conflict token in the session PATCH contract.

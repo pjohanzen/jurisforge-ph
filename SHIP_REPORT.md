@@ -272,5 +272,30 @@ Commit `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`
 
 ### Known limitations (plain words)
 
-1. **Two devices editing the same booklet question**: if two devices edit the same booklet question, the last save wins and the earlier edit is silently overwritten. Fixing it needs a base-version token in the session PATCH contract so the server can detect the conflict.
-2. **Signed-out draft adopted by the next account**: a draft written while signed out is kept on the device and picked up by the next account that signs in. In live mode this is only reachable after a sign-in expires mid-essay.
+1. **Signed-out draft adopted by the next account**: a draft written while signed out is kept on the device and picked up by the next account that signs in. In live mode this is only reachable after a sign-in expires mid-essay.
+
+## 9. Cycle 6 (Opus 5.5 High lead)
+
+Commit `fix: atomic booklet draft saves with per-question revisions` on `ship/production-release`. Lead: Opus 5.5 High; workers: DeepSeek V4.1 Flash 1214 High via OpenCode.
+
+### What changed
+
+- **Server**: new `public.save_session_drafts` in `supabase/migrations/002_production_schema.sql` (row lock, per-question `rev` save count, `baseRev` conflicts); `src/lib/services/sessions.ts`, `src/lib/contracts/api.ts`, `src/lib/types/domain.ts` and `src/app/api/sessions/[id]/route.ts` updated.
+- **Client**: `src/components/SprintExamRoom.tsx` and `src/components/exam/SprintDraftStorage.ts` send per-question `baseRev`, keep the other version on conflict and resend the student's text. Lead review caught that a save could omit `baseRev`; the client now always sends it.
+- **Tests**: `tests/db/save-session-drafts.test.ts` (8), `tests/api/sessions-route.test.ts` (7), `tests/api/sessions.test.ts` (2), `tests/review/c6-booklet-revisions.test.tsx` (7).
+- Two tabs or devices saving one booklet at once no longer erase each other's answers; a save from an out-of-date copy is reported as a conflict, the other text is kept as another version and the student's text is resent. The previous cross-device known limitation is removed.
+
+### Final gates (Worker 6C, 25 Dec 2026, all through `.agents/check.sh`, run in order)
+
+| # | Command | Exit | Verified result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | **0** | Zero TypeScript errors |
+| 2 | `npm run lint` | **0** | `eslint . --max-warnings=0` — 0 errors, 0 warnings |
+| 3 | `npx vitest run` | **0** | **52 test files passed, 432 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | **0** | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | **0** | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; reuses the step 4 build (`next start`, no rebuild) |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | **0** | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | `rm -rf .next && npm run build` (restore demo, no env) | **0** | Demo build restored, 30 static pages generated |
+| 8 | Secret scan of demo `.next/static` | **0** | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` values |
+| 9 | Migration re-apply | **0** | Covered by `tests/db/rls-and-schema.test.ts:137` (re-runs `002_production_schema.sql` after bootstrap); passed |
+| 10 | Scope check (`git status --short`, `git diff --stat`) | **0** | 11 files changed (8 modified, 3 new), all within the Cycle 6 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |

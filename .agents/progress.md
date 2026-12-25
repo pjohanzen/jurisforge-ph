@@ -149,3 +149,32 @@ Hardening pass added: `scripts/preflight-go-live.ts` + `npm run preflight`, `GET
 | 10 | Scope check (`git status --short`, `git diff --stat`) | 0 | 29 files changed (20 modified, 9 new), all within the Cycle 4/5 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
 
 Committed as `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss fixes`).
+
+## Cycle 6 — Atomic booklet draft saves with per-question revisions
+
+### 6A — Server
+- Added `public.save_session_drafts` in `supabase/migrations/002_production_schema.sql`: row lock on the session, a `rev` save count per question, `baseRev` conflict detection, identical-content no-op, size check, and `SUBMITTED` guard unless `p_submit` is true.
+- Updated `src/lib/services/sessions.ts`, `src/lib/contracts/api.ts`, `src/lib/types/domain.ts` and `src/app/api/sessions/[id]/route.ts` to use the function and return conflicts.
+- Tests: `tests/db/save-session-drafts.test.ts` (8), `tests/api/sessions-route.test.ts` (7), `tests/api/sessions.test.ts` (2).
+
+### 6B — Client
+- Updated `src/components/SprintExamRoom.tsx` and `src/components/exam/SprintDraftStorage.ts` to send per-question `baseRev`, keep the other version on conflict, and resend the student's text.
+- Tests: `tests/review/c6-booklet-revisions.test.tsx` (7).
+
+### 6B-fix — Always send baseRev
+- Lead review caught that a save could omit `baseRev`; the client now always sends `baseRev` on booklet draft saves.
+
+### Gate results (Worker 6C, 25 Dec 2026 — all green, all through `.agents/check.sh`)
+
+| # | Check | Exit | Result |
+|---|---|---|---|
+| 1 | `npx tsc --noEmit` | 0 | Zero TypeScript errors |
+| 2 | `npm run lint` | 0 | `eslint . --max-warnings=0`: 0 errors, 0 warnings |
+| 3 | `npx vitest run` | 0 | **52 test files passed, 432 tests passed** (0 failed, 0 skipped) |
+| 4 | `rm -rf .next && npm run build` (demo, no env) | 0 | Next.js 15.5.31; 40 route entries (18 static, 22 dynamic); 30 static pages generated |
+| 5 | `npx playwright test --workers=1` | 0 | **270/270 passed** across 12 layout projects (6 viewports × light/dark) and 3 journey projects; reuses the step 4 build |
+| 6 | Live build + `npm run test:e2e:live` (`E2E_WORKERS=1`, placeholder Supabase env) | 0 | Build passed (30 static pages); **9/9 live signed-out tests passed** |
+| 7 | `rm -rf .next && npm run build` (restore demo, no env) | 0 | Demo build restored, 30 static pages generated |
+| 8 | Secret scan of demo `.next/static` | 0 | 0 hits for `SUPABASE_SERVICE_ROLE`, `PAYMONGO_SECRET`, `PAYMONGO_WEBHOOK`, `GEMINI_API_KEY` and `sk_live_`/`sk_test_` values |
+| 9 | Migration re-apply | 0 | Covered by `tests/db/rls-and-schema.test.ts:137` (re-runs `002_production_schema.sql` after bootstrap); passed |
+| 10 | Scope check (`git status --short`, `git diff --stat`) | 0 | 11 files changed (8 modified, 3 new), all within the Cycle 6 expected set; `universal_multi_agent_orchestration_prompt.md` left untracked (owner's file) |
