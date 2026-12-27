@@ -10,7 +10,7 @@
 - **status**: READY_TO_SHIP
 - **in_flight_or_open_defects**: none blocking; P2 items in roadmap
 - **next_exact_action**: Owner go-live steps in SHIP_REPORT.md (keys, Supabase SQL + seed, preflight, counsel sign-off, IARC rating); Cycle 8 complete and green, P2 items in roadmap
-- **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor). Done: project moved out of iCloud to `/Users/pjohanzen/Dev/jurisforge-ph` (pending deletion of the iCloud backup by the owner).
+- **owner_decisions_pending**: real keys in `.env.local` and Vercel; confirm pricing; licensed QuAMTO copy; support email (`NEXT_PUBLIC_SUPPORT_EMAIL`); counsel review of the privacy and terms pages; Play content rating (question `sc-2024-criminal-20` describes sexual abuse of a minor). Done: project moved out of iCloud to `<repo-root>` (pending deletion of the iCloud backup by the owner).
 
 ## Locked decisions
 
@@ -25,7 +25,7 @@
 9. Refunds are capped at 12 per user per Manila day; a failed save refunds the daily quota but not the per-minute count. A PayMongo livemode mismatch gets 200 + warning with no grant; an unknown checkout gets 500 so PayMongo retries. Library pages are at most 100 essays with an opaque cursor, and a malformed cursor gets 400.
 10. In a Play Store TWA (start URL `/?source=twa`), PayMongo checkout is hidden; the web keeps PayMongo. The web manifest `start_url` stays `/?source=pwa`.
 11. Pricing PHP 449 / 30 days and PHP 2,499 / 270-day season pass are PENDING owner confirmation.
-12. Project lives at /Users/pjohanzen/Dev/jurisforge-ph (moved out of iCloud on 25 Dec 2026; the iCloud copy is a backup until the owner deletes it). .agents/check.sh runs in place.
+12. Project lives at `<repo-root>` (moved out of iCloud on 25 Dec 2026; the iCloud copy is a backup until the owner deletes it). .agents/check.sh runs in place.
 
 ## Handoff log
 

@@ -182,7 +182,7 @@ Committed as `6cfa8ae` (`fix: Cycle 4/5 live-mode, layout and student data-loss 
 ## Cycle 7 — Pre-go-live owner prep (support email, counsel review, QuAMTO licence, sensitive content)
 
 ### 7A1 — Repository moved out of iCloud (verified)
-- Project moved from `/Users/pjohanzen/Documents/stuff/Law App` to `/Users/pjohanzen/Dev/jurisforge-ph` on 25 Dec 2026 19:18 PST, branch `ship/production-release`, HEAD `240bb59`; stash none; `.env.local` did not exist in source and was not copied.
+- Project moved from `<icloud-backup-folder>` to `<repo-root>` on 25 Dec 2026 19:18 PST, branch `ship/production-release`, HEAD `240bb59`; stash none; `.env.local` did not exist in source and was not copied.
 - Copy verified: 380 tracked files in source and target; rsync copy exit 0 (after materializing 634 iCloud-dataless source files that hit the initial 30-minute timeout); `rsync -anc --delete` checksum dry run exit 0 with 0 differing files; `git fsck --full` exit 0 (only the valid dangling empty blob `e69de29`; source reports the same stray `.git/objects/e6/... 2` file); `npm ci --prefer-offline --no-audit --no-fund` exit 0 (538 packages); `npx tsc --noEmit` exit 0; `npx vitest run src/lib` 13 files / 116 tests passed; ~10 GiB free (df: 10Gi avail, 95% used). Recorded in `.agents/MOVE.md` (not committed).
 - `.agents/check.sh` now runs in place through `.agents/heavy.sh` when the project is outside `~/Documents` and `~/Desktop` (no mirror, no rsync); mirror copy kept only under iCloud. One stray iCloud conflict copy in `.git/objects/e6` was removed (byte-identical to the real empty-blob object).
 - The iCloud copy is kept as a backup until the owner deletes it.

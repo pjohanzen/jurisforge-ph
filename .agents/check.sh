@@ -6,7 +6,7 @@
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 case "$ROOT/" in
   "$HOME/Documents/"*|"$HOME/Desktop/"*)
-    MIRROR="${JF_MIRROR:-/private/tmp/claude-501/-Users-pjohanzen-Documents-Law-App/6d8954a8-5b2d-44b5-979e-eaf93cd273b3/scratchpad/mirror}"
+    MIRROR="${JF_MIRROR:-${TMPDIR:-/tmp}/jurisforge-check-mirror}"
     mkdir -p "$MIRROR"
     exec "$ROOT/.agents/heavy.sh" bash -c '
       rsync -a --delete --exclude /node_modules --exclude /.next --exclude /.git --exclude /test-results --exclude /playwright-report --exclude /next-env.d.ts --exclude "*.tsbuildinfo" "$1/" "$2/" || exit 90

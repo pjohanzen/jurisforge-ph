@@ -1,7 +1,7 @@
 # JurisForge PH — Ship Report
 
 Date: 25 December 2026
-Repository: `/Users/pjohanzen/Dev/jurisforge-ph` (moved out of iCloud on 25 Dec 2026; see Section 6)
+Repository: `<repo-root>` (moved out of iCloud on 25 Dec 2026; see Section 6)
 Branch: `ship/production-release`
 Verified pre-hardening checkpoint: commit `114d43a` (`chore(release): verified production release checkpoint before TWA hardening`)
 Previous rollback checkpoint: commit `f5eec37` (`tag: checkpoint-pre-ship`)
@@ -129,8 +129,8 @@ All commands were run in the project root through `.agents/check.sh` (mirrored o
 
 ## 6. Moved out of iCloud
 
-- The project now lives at `/Users/pjohanzen/Dev/jurisforge-ph` (branch `ship/production-release`). It was moved out of iCloud on 25 December 2026; `.agents/MOVE.md` records the move.
-- The old iCloud folder `/Users/pjohanzen/Documents/stuff/Law App` is kept as a backup until the owner confirms the new copy is good, and is then deleted by hand. Commands and paths in earlier sections that mention the iCloud folder describe the old location.
+- The project now lives at `<repo-root>` (branch `ship/production-release`). It was moved out of iCloud on 25 December 2026; `.agents/MOVE.md` records the move.
+- The old iCloud folder `<icloud-backup-folder>` is kept as a backup until the owner confirms the new copy is good, and is then deleted by hand. Commands and paths in earlier sections that mention the iCloud folder describe the old location.
 - `.agents/check.sh` now runs commands in place (through `.agents/heavy.sh`, one heavy command at a time) whenever the project root is outside `~/Documents` and `~/Desktop`: no mirror and no rsync. Under iCloud (`~/Documents` or `~/Desktop`) it keeps the old mirror behaviour.
 - All 13 harmless iCloud conflict duplicates under `.git` (including `.git/objects/e6/9de29bb2d1d6434b8b29ae775ad8c2e48c5391 2`, verified byte-identical to the real empty-blob object file beside it) were removed. `find .git -name "* 2*" -print` now returns 0 files, and `git fsck --full` exits 0 and reports only the valid dangling empty blob `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391` (no bad sha1 file).
 
